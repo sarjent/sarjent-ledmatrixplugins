@@ -190,11 +190,11 @@ class KetchupRedZonePlugin(BasePlugin):
         candidates = [(["RED ZONE"], 0.92), (["RED", "ZONE"], 0.92)]
         best: Optional[Dict[str, Any]] = None
         for lines, fill_w in candidates:
-            size = 1
+            size = 8  # multiples of 8 keep the pixel font crisp
             fit = None
             while size <= height:
                 font = self._banner_font_at(size)
-                stroke = max(1, size // 10)
+                stroke = 0  # no outline: the pixel font reads cleaner and letters stay distinct
                 gap_x = max(2, size // 4)  # space between letters so they read as separate
                 line_h = max(
                     ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=font, stroke_width=stroke)[3]
@@ -206,14 +206,14 @@ class KetchupRedZonePlugin(BasePlugin):
                 if max(widths) <= width * fill_w and total_h <= height * 0.86:
                     fit = {"lines": lines, "font": font, "stroke": stroke, "letter_gap": gap_x,
                            "line_h": line_h, "gap": gap_y, "size": size}
-                    size += 1
+                    size += 8
                 else:
                     break
             if fit and (best is None or fit["size"] > best["size"]):
                 best = fit
         if best is None:
             font = self._banner_font_at(6)
-            best = {"lines": ["RED ZONE"], "font": font, "stroke": 1, "letter_gap": 2,
+            best = {"lines": ["RED ZONE"], "font": font, "stroke": 0, "letter_gap": 2,
                     "line_h": 6, "gap": 0, "size": 6}
         return best
 
