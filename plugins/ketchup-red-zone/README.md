@@ -66,6 +66,7 @@ GPIO23 is the LED data pin, and GPIO25 is the servo signal.
 See `config_schema.json`. The main settings:
 
 - **Display:** `live_priority`, `display_duration`, `banner_color` (red by default), `banner_blink` (slow flash, on by default) and `blink_seconds` (1 s on, 1 s off by default). The letters are pixel art from `glyphs.py` (18 x 28 bitmaps, 4 px strokes), drawn at the largest whole-number size that fits the panel layout read from LEDMatrix's `config.json`, and centred. Panels too small for them use drawn block letters.
+- **Testing:** `simulate_red_zone` shows the banner on a timer with no ESPN or device traffic: off for most of each `simulate_every_seconds` cycle (120 s), then on for `simulate_on_seconds` (20 s). Use it to watch the Vegas ticker pause and resume within one run of the service. Turn it off after testing.
 - **Device:** `device_host`, `device_port`.
 - **Lights:** `led_count`, `red_pixels_start`/`red_pixels_end`, `white_pixels_start`/`white_pixels_end` (white is meant for pixels behind the cap), `max_brightness`, `white_brightness`, `idle_lights` (off or dim), `idle_brightness`.
 - **Servo:** `servo_enabled`, `servo_upright_deg`, `servo_pour_deg` (about 120° of bottle travel), `servo_min_deg`, `servo_max_deg`, `pour_move_seconds` and `return_move_seconds` (default 5.5 s each, so the bottle moves slowly and returns at the same pace), `lights_off_seconds` (lights go off before the return starts), `pour_hold_seconds` (default 120 s, 2 minutes): how long the bottle stays in the pour position before it returns to zero.

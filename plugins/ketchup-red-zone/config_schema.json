@@ -21,8 +21,22 @@
     },
     "simulate_red_zone": {
       "type": "boolean",
-      "description": "Test only. Forces the RED ZONE banner and live priority on, with no ESPN or device traffic. Turn off after testing.",
+      "description": "Test only. Shows the RED ZONE banner on a timer with no ESPN or device traffic: off for most of each cycle, then on for simulate_on_seconds. Turn off after testing.",
       "default": false
+    },
+    "simulate_on_seconds": {
+      "type": "number",
+      "description": "Test mode: seconds the banner stays on in each cycle",
+      "default": 20,
+      "minimum": 5,
+      "maximum": 60
+    },
+    "simulate_every_seconds": {
+      "type": "number",
+      "description": "Test mode: length of each cycle in seconds",
+      "default": 120,
+      "minimum": 30,
+      "maximum": 600
     },
     "banner_blink": {
       "type": "boolean",

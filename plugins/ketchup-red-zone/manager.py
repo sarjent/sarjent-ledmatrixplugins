@@ -99,6 +99,7 @@ class KetchupRedZonePlugin(BasePlugin):
         )
 
         self._banner_on = True
+        self._sim_start = time.monotonic()  # start of the simulate_red_zone test cycle
         self._load_banner_style(config)
         self._panel_wh = self._read_panel_size()
         self._device_config_synced = False
@@ -129,8 +130,17 @@ class KetchupRedZonePlugin(BasePlugin):
         pass
 
     def _banner_active(self) -> bool:
-        # simulate_red_zone forces the banner for matrix tests, with no ESPN or device traffic.
-        return self._tracker.in_red_zone or bool(self.config.get("simulate_red_zone", False))
+        if self._tracker.in_red_zone:
+            return True
+        if not self.config.get("simulate_red_zone", False):
+            return False
+        # Test mode, with no ESPN or device traffic: the banner comes on for the last
+        # simulate_on_seconds of every simulate_every_seconds cycle. Vegas runs, gets interrupted,
+        # and resumes, all in one run of the service (settings changes need a restart).
+        every = max(30.0, float(self.config.get("simulate_every_seconds", 120)))
+        on = min(every - 10.0, max(5.0, float(self.config.get("simulate_on_seconds", 20))))
+        phase = (time.monotonic() - self._sim_start) % every
+        return phase >= every - on
 
     def has_live_content(self) -> bool:
         # True for the whole red zone stretch, so Vegas pauses and resumes with it.

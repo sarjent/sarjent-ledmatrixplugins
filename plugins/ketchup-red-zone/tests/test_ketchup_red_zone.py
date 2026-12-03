@@ -311,12 +311,18 @@ p7._push_device_config(p7._next_config_push + 1)
 check("after retry window: synced", p7._device_config_synced is True)
 
 # 13. simulate_red_zone forces the banner and live priority, with no tracker state
-p8 = make({"simulate_red_zone": True})
-check("simulate_red_zone: live content on without a red zone", p8.has_live_content() is True and p8._tracker.in_red_zone is False)
+p8 = make({"simulate_red_zone": True})  # cycle: 120 s, banner on for the last 20 s
+start = fake_clock['t']
+fake_clock['t'] = start + 10
+check("simulate_red_zone: banner off early in the cycle (Vegas runs)", p8.has_live_content() is False)
+fake_clock['t'] = start + 110
+check("simulate_red_zone: banner on near the end of the cycle", p8.has_live_content() is True and p8._tracker.in_red_zone is False)
 fd8 = FakeDisplay()
 p8.display_manager = fd8
 p8.display()
 check("simulate_red_zone: banner drawn", has_red(fd8.image))
+fake_clock['t'] = start + 125
+check("simulate_red_zone: banner off again in the next cycle (Vegas resumes)", p8.has_live_content() is False)
 p9 = make()
 check("simulate off: no live content", p9.has_live_content() is False)
 

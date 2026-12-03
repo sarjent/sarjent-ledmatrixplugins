@@ -1,7 +1,7 @@
 {
   "id": "ketchup-red-zone",
   "name": "Ketchup Red Zone",
-  "version": "1.1.8",
+  "version": "1.1.9",
   "author": "sarjent",
   "description": "Runs a servo and a red LED pour animation from one ESP32 when the Pittsburgh Steelers enter the red zone with the ball. Polls ESPN only while a Steelers game is live.",
   "entry_point": "manager.py",
@@ -49,6 +49,11 @@
     ">=2.0.0"
   ],
   "versions": [
+    {
+      "version": "1.1.9",
+      "ledmatrix_min": "2.0.0",
+      "released": "2026-12-03"
+    },
     {
       "version": "1.1.8",
       "ledmatrix_min": "2.0.0",
