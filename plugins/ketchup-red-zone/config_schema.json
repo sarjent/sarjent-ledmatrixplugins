@@ -177,8 +177,8 @@
     },
     "servo_min_deg": {
       "type": "number",
-      "description": "Hard lower limit for servo motion (degrees). Negative values give counter-clockwise room from the mounting zero.",
-      "default": -10,
+      "description": "Hard lower limit for servo motion (degrees). -9 is the lowest position above the servo's 500 us limit.",
+      "default": -9,
       "minimum": -90,
       "maximum": 180
     },

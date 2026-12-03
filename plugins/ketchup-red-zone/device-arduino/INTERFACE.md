@@ -1,6 +1,6 @@
 # Ketchup Device Interface
 
-**Version:** 0.10.1 (2026-12-03)
+**Version:** 0.10.5 (2026-12-03)
 
 This file is the shared contract between the hardware side and the plugin side. Both sides build against this version. If you change anything in this file, bump the version and say which side needs to update.
 
@@ -22,7 +22,7 @@ Owners:
 | Strip power filter | 1,000 µF / 10 V across the strip's 5V and GND |
 | Servo | ZOSKAY 25 kg/0.13 s metal-gear digital servo, 6.8 V rated, 20 kg control-angle-180 variant. 0–180° control. |
 | Servo signal pin | GPIO25 (yellow lead). Confirmed by the user. |
-| Servo pulse range | 500–2400 µs (`attach(SERVO_PIN, 500, 2400)`) |
+| Servo drive | Plain LEDC PWM at 50 Hz, no servo library. Angle mapping 0° = 600 µs, 180° = 2500 µs (10.56 µs per degree). Pulses limited to 300–2700 µs. |
 | Power | 5V. Plan is a 5V / 5A supply. A 5V / 3A USB-C charger is **not** enough for the servo at stall. Open item. |
 | Grounds | ESP32, LED strip, and servo share ground |
 
@@ -30,6 +30,7 @@ Mechanical:
 - The bottle rotates on a bearing-mounted 8 mm shaft. The servo drives it through a pushrod from a printed cradle on the fixed wall backer.
 - **Bottle angle reference (clock face, viewed from the front):** rest is **12 o'clock = 0°**, upright. The pour travels **counter-clockwise to 8 o'clock = 120°**. The rest and pour angles are set by `servo_upright_deg` and `servo_pour_deg` during calibration, not by firmware. The firmware only sends servo degrees, so the direction of travel depends on how the horn and pushrod are mounted. Record which way the servo angle needs to go to reach 8 o'clock.
 - Servo angle and bottle angle are not 1:1. Calibrate on the bench and record the angle pairs in this file.
+- **Calibrated (2026-12-03):** rest (level) = servo **44°** (about 1064 µs). Pour = servo **164°** (about 2331 µs), 120° from rest. On this mounting, increasing servo angle turns the bottle counter-clockwise, toward the pour. `servo_min_deg` = -9.
 
 ---
 
@@ -74,7 +75,7 @@ These names are the contract. The plugin sends only the keys listed here (`DEVIC
 | `servo_enabled` | bool | false | — | Allow servo motion. Keep false until calibrated. |
 | `servo_upright_deg` | float | 0 | 0–180 | Servo angle, bottle upright |
 | `servo_pour_deg` | float | 90 | 0–180 | Servo angle that gives 120° bottle travel. Calibrate. |
-| `servo_min_deg` | float | -10 | -90–180 (pulses below -18 deg are clamped by the 300 us attach limit) | Hard lower limit for servo motion |
+| `servo_min_deg` | float | -9 | -90–180 | Hard lower limit for servo motion. -9° = 505 µs, the lowest position above the servo's 500 µs limit. |
 | `servo_max_deg` | float | 180 | 0–180 | Hard upper limit for servo motion |
 | `pour_move_seconds` | float | 5.5 | 1–30 | Time to travel rest → pour. Speed is travel ÷ this time. |
 | `return_move_seconds` | float | 5.5 | 1–30 | Time to travel pour → rest. Same pace as the pour by default. |
@@ -142,6 +143,10 @@ Lights:
 
 ## 7. Change log
 
+- **0.10.5 (2026-12-03):** `/config` no longer re-initializes the LED driver. A second `strip.begin()` stopped the LED output until the next reboot, so the strip went dark after any settings push, including the plugin's push on connect. The strip is now resized only when `led_count` changes. Verified: LED test and pour lights work after a settings push.
+- **0.10.4 (2026-12-03):** Alexa discovery fixed. Espalexa is given the existing web server, so the device adds a not-found hook that passes Hue API requests (`/api/...`) to Espalexa. Timing fix: the state machine takes a fresh timestamp each loop, and step timing can't run backwards, so the pour no longer jumps to the target. Verified: Alexa on/off works and the pour takes about 6 s.
+- **0.10.3 (2026-12-03):** the ESP32Servo library is removed. The servo is driven by plain LEDC PWM at 50 Hz (the bench method), with pulses limited to 300–2700 µs.
+- **0.10.2 (2026-12-03):** angle mapping moved so 0° = 600 µs and 180° = 2500 µs. Every position stays at or above the servo's 500 µs lower limit. `servo_min_deg` default -9. Rest and pour calibrated to 44° and 164°.
 - **0.10.1 (2026-12-03):** servo attach range 300–2700 µs so pulses below 500 µs reach the servo. `servo_min_deg` default -10 (389 µs). Without the wider attach range, the library clamped small counter-clockwise steps to 0°.
 - **0.10.0 (2026-12-03):** servo written as pulse widths on the 500–2500 µs scale (0° = 500 µs, 180° = 2500 µs), so angles can go below 0. `servo_min_deg` default is -45. The bench test used the same scale.
 - **0.9.0 (2026-12-03):** `/calibrate/nudge` lets rest or pour be trimmed by a few degrees from the app side, without moving the horn. Positive is counter-clockwise.
