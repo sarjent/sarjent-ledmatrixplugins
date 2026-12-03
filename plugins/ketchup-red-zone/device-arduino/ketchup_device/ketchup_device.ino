@@ -12,9 +12,12 @@
     POST /config      JSON settings (partial updates allowed). 409 if moving
     POST /test/leds   run the pour lights for 6 s, servo untouched
     POST /test/servo  move to pour and back. Refused unless servo_enabled is true
+    POST /ambient/on  lights on at ambient brightness (set by the game schedule)
+    POST /ambient/off lights off, unless Alexa has them on
+    Alexa             "Ketchup Lights" on/off (Espalexa). Stays on until turned off.
 
   Libraries (Arduino Library Manager):
-    Adafruit NeoPixel, ESP32Servo, ArduinoJson (v7)
+    Adafruit NeoPixel, ESP32Servo, ArduinoJson (v7), Espalexa
 
   Copy wifi_secrets.h.example to wifi_secrets.h and fill in your WiFi details.
 */
@@ -27,6 +30,7 @@
 #include <Adafruit_NeoPixel.h>
 #include <ESP32Servo.h>
 #include <ArduinoJson.h>
+#include <Espalexa.h>
 #include "wifi_secrets.h"
 
 #ifndef OTA_PASSWORD
@@ -47,7 +51,7 @@ struct Settings {
   float maxBrightness = 0.25f;     // red during a pour (power cap)
   float whiteBrightness = 0.15f;
   bool idleDim = false;            // false = lights off between events
-  float idleBrightness = 0.05f;
+  float idleBrightness = 0.16f;    // ambient and idle dim level (about 40 of 255)
   bool servoEnabled = false;       // keep false until calibrated
   float uprightDeg = 0, pourDeg = 90;
   float servoMinDeg = 0, servoMaxDeg = 180;
@@ -73,9 +77,16 @@ unsigned long testUntilMs = 0;
 unsigned long lastStepMs = 0;
 unsigned long moveStartMs = 0;
 
+// Ambient light: two separate flags, so the game schedule can't turn off lights you set from Alexa.
+bool ambientByGame = false;   // POST /ambient/on and /ambient/off (the plugin's schedule)
+bool ambientByAlexa = false;  // Alexa on/off
+bool networkStarted = false;  // web server and Alexa device are running
+bool ambientOn() { return ambientByGame || ambientByAlexa; }
+
 Adafruit_NeoPixel strip(MAX_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
 Servo bottleServo;
 WebServer server(80);
+Espalexa espalexa;
 Preferences prefs;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -205,7 +216,8 @@ void renderLights() {
     uint8_t white = (uint8_t)(255 * cfg.whiteBrightness);
     for (int i = cfg.redStart; i <= cfg.redEnd; i++) strip.setPixelColor(i, strip.Color(red, 0, 0));
     for (int i = cfg.whiteStart; i <= cfg.whiteEnd; i++) strip.setPixelColor(i, strip.Color(white, white, white));
-  } else if (cfg.idleDim) {
+  } else if (ambientOn() || cfg.idleDim) {
+    // Ambient and idle dim share one look: dim red at idleBrightness.
     uint8_t dim = (uint8_t)(255 * cfg.idleBrightness);
     for (int i = cfg.redStart; i <= cfg.redEnd; i++) strip.setPixelColor(i, strip.Color(dim, 0, 0));
   }
@@ -315,9 +327,35 @@ void handleStatus() {
   d["ip"] = WiFi.localIP().toString();
   d["rssi"] = WiFi.RSSI();
   d["hostname"] = MDNS_HOSTNAME;
+  d["ambient_game"] = ambientByGame;
+  d["ambient_alexa"] = ambientByAlexa;
   String out;
   serializeJson(d, out);
   sendJson(200, out.c_str());
+}
+
+void handleAmbientOn() {
+  ambientByGame = true;
+  sendJson(200, "{\"ok\":true}");
+}
+
+void handleAmbientOff() {
+  ambientByGame = false;
+  sendJson(200, "{\"ok\":true}");
+}
+
+// Called by Espalexa when Alexa turns the light on or off. Any brightness above 0 counts as on.
+void onAlexaBrightness(uint8_t brightness) {
+  ambientByAlexa = brightness > 0;
+  Serial.printf("Alexa: lights %s\n", ambientByAlexa ? "on" : "off");
+}
+
+// Starts the web server (through Espalexa) and the Alexa device. Needs WiFi, so it runs once WiFi is up.
+void startNetworkServices() {
+  espalexa.addDevice("Ketchup Lights", onAlexaBrightness, 0);
+  espalexa.begin(&server);  // also starts the web server
+  networkStarted = true;
+  Serial.println("Web server and Alexa device \"Ketchup Lights\" started");
 }
 
 void handlePour() {
@@ -432,7 +470,9 @@ void setup() {
   server.on("/config", HTTP_POST, handleConfig);
   server.on("/test/leds", HTTP_POST, handleTestLeds);
   server.on("/test/servo", HTTP_POST, handleTestServo);
-  server.begin();
+  server.on("/ambient/on", HTTP_POST, handleAmbientOn);
+  server.on("/ambient/off", HTTP_POST, handleAmbientOff);
+  if (WiFi.status() == WL_CONNECTED) startNetworkServices();  // otherwise loop() starts them when WiFi comes up
   Serial.println("Ketchup device ready");
 }
 
@@ -478,9 +518,11 @@ void loop() {
     WiFi.reconnect();
   }
 
-  if (!otaStarted && WiFi.status() == WL_CONNECTED) startOta();
+  if (!otaStarted && wifiUp) startOta();
+  if (!networkStarted && wifiUp) startNetworkServices();
   ArduinoOTA.handle();
 
+  if (networkStarted) espalexa.loop();
   server.handleClient();
   updateStateMachine(nowMs);
 

@@ -141,8 +141,8 @@
     },
     "idle_brightness": {
       "type": "number",
-      "description": "Brightness used when idle_lights is dim, 0 to 1",
-      "default": 0.05,
+      "description": "Brightness of the dim red ambient and idle light, 0 to 1. Default 0.16 (about 40 of 255).",
+      "default": 0.16,
       "minimum": 0,
       "maximum": 1
     },

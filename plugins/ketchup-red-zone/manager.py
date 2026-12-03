@@ -40,6 +40,7 @@ MIN_BACKOFF_SECONDS = 60
 MIN_BACKOFF_START_SECONDS = 10.0
 KICKOFF_FAST_POLL_WINDOW = timedelta(minutes=15)
 KICKOFF_MEDIUM_POLL_WINDOW = timedelta(hours=2)
+AMBIENT_LEAD = timedelta(minutes=15)  # lights come on this long before kickoff
 CONFIG_RETRY_SECONDS = 60
 RED_ZONE_TEXT = "RED ZONE"
 
@@ -100,6 +101,7 @@ class KetchupRedZonePlugin(BasePlugin):
         self._next_config_push = 0.0
 
         self._tracker = RedZoneTracker()
+        self._ambient_on_sent = False
         self._live_event_id: Optional[str] = None
         self._kickoff: Optional[datetime] = None
         self._next_schedule_check = datetime.now(timezone.utc)  # look up the schedule right away
@@ -230,9 +232,25 @@ class KetchupRedZonePlugin(BasePlugin):
 
         if self._live_event_id is not None:
             self._poll_live(now)
-            return self.live_poll_seconds
 
+        self._sync_ambient(now)
+
+        if self._live_event_id is not None:
+            return self.live_poll_seconds
         return max(1.0, (self._next_schedule_check - now).total_seconds())
+
+    def _ambient_wanted(self, now: datetime) -> bool:
+        """Ambient lights are on from 15 minutes before kickoff until the game is final."""
+        if self._live_event_id is not None:
+            return True
+        return self._kickoff is not None and now >= self._kickoff - AMBIENT_LEAD
+
+    def _sync_ambient(self, now: datetime) -> None:
+        wanted = self._ambient_wanted(now)
+        if wanted == self._ambient_on_sent:
+            return
+        if self._effects.set_ambient(wanted):
+            self._ambient_on_sent = wanted
 
     def _check_schedule(self, now: datetime) -> None:
         start = now.strftime("%Y%m%d")
@@ -264,7 +282,8 @@ class KetchupRedZonePlugin(BasePlugin):
         if until_kickoff <= KICKOFF_FAST_POLL_WINDOW:
             return 60
         if until_kickoff <= KICKOFF_MEDIUM_POLL_WINDOW:
-            return 300
+            # Wake exactly at kickoff minus 15 minutes, so the ambient lights come on on time.
+            return min(300, (until_kickoff - KICKOFF_FAST_POLL_WINDOW).total_seconds())
         return min(base, (until_kickoff - KICKOFF_MEDIUM_POLL_WINDOW).total_seconds())
 
     def _poll_live(self, now: datetime) -> None:

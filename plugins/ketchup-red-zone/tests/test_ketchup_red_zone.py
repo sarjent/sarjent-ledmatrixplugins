@@ -296,5 +296,39 @@ check("simulate_red_zone: banner drawn", has_red(fd8.image))
 p9 = make()
 check("simulate off: no live content", p9.has_live_content() is False)
 
+# 14. Ambient lights: on from 15 minutes before kickoff until final, sent once per change
+p10 = make({"device_host": "10.0.0.5"})
+p10._effects = eff
+sent.clear()
+p10._kickoff = now + timedelta(minutes=20)
+p10._live_event_id = None
+check("ambient: 20 min before kickoff is not wanted", p10._ambient_wanted(now) is False)
+p10._sync_ambient(now)
+check("ambient: nothing sent before the window", sent == [] and p10._ambient_on_sent is False)
+
+later = now + timedelta(minutes=6)  # 14 minutes before kickoff
+sent.clear()
+p10._sync_ambient(later)
+p10._sync_ambient(later)
+check("ambient: POSTs /ambient/on once inside the window", sent == [("POST", "http://10.0.0.5:80/ambient/on")])
+
+p10._live_event_id = "42"  # game live
+p10._kickoff = None
+sent.clear()
+p10._sync_ambient(now + timedelta(hours=3))
+check("ambient: stays on while the game is live, nothing new sent", sent == [] and p10._ambient_wanted(now) is True)
+
+p10._live_event_id = None  # game final
+sent.clear()
+p10._sync_ambient(now + timedelta(hours=3))
+check("ambient: POSTs /ambient/off after final", sent == [("POST", "http://10.0.0.5:80/ambient/off")] and p10._ambient_on_sent is False)
+
+# 15. Schedule wakes at kickoff minus 15 minutes
+p11 = make()
+p11._kickoff = now + timedelta(minutes=16)
+check("wake: 16 min before kickoff -> 60 s (reaches -15 on time)", p11._schedule_wait(now) == 60)
+p11._kickoff = now + timedelta(minutes=45)
+check("wake: 45 min before kickoff -> 300 s", p11._schedule_wait(now) == 300)
+
 print("\nFAILURES:", failures)
 sys.exit(1 if failures else 0)

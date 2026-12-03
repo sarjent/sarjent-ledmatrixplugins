@@ -62,6 +62,17 @@ class Effects:
         except Exception as e:
             self.logger.warning("Ketchup red zone: %s failed at %s: %s", event, path, e)
 
+    def set_ambient(self, on: bool) -> bool:
+        """Game-schedule ambient lights. Alexa's on/off is tracked separately on the device."""
+        path = "/ambient/on" if on else "/ambient/off"
+        try:
+            self._request("POST", path, body=b"")
+            self.logger.info("Ketchup red zone: ambient lights %s", "on" if on else "off")
+            return True
+        except Exception as e:
+            self.logger.warning("Ketchup red zone: ambient %s failed: %s", "on" if on else "off", e)
+            return False
+
     def send_config(self, payload: Dict[str, Any]) -> bool:
         """Push settings to the device. Returns False if the device is unreachable or busy."""
         try:
