@@ -14,6 +14,7 @@ Polling guards:
 The polling runs on its own thread, so the display loop is never blocked.
 """
 
+import json
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -97,6 +98,7 @@ class KetchupRedZonePlugin(BasePlugin):
 
         self._banner_on = False  # first active refresh turns it on
         self._load_banner_style(config)
+        self._panel_wh = self._read_panel_size()
         self._device_config_synced = False
         self._next_config_push = 0.0
 
@@ -139,10 +141,13 @@ class KetchupRedZonePlugin(BasePlugin):
         dm = self.display_manager
         if dm is None:
             return
-        # Size the frame from the matrix, as nfl-draft-ticker does.
-        matrix = getattr(dm, "matrix", None)
-        width = matrix.width if matrix else dm.width
-        height = matrix.height if matrix else dm.height
+        # Size the frame from LEDMatrix's panel layout (all chained panels), else from the live matrix.
+        if self._panel_wh:
+            width, height = self._panel_wh
+        else:
+            matrix = getattr(dm, "matrix", None)
+            width = matrix.width if matrix else dm.width
+            height = matrix.height if matrix else dm.height
 
         img = Image.new("RGB", (width, height), (0, 0, 0))
         if self._banner_active():
@@ -208,6 +213,23 @@ class KetchupRedZonePlugin(BasePlugin):
         if size not in self._font_cache:
             self._font_cache[size] = self._load_font(self._banner_font_name, size)
         return self._font_cache[size]
+
+    def _read_panel_size(self) -> Optional[tuple]:
+        """Total (width, height) of all panels, from LEDMatrix's config.json display.hardware section.
+        The plugin lives in plugin-repos/<id>/, so LEDMatrix's config is two levels up."""
+        try:
+            cfg_path = Path(__file__).resolve().parents[2] / "config" / "config.json"
+            with open(cfg_path, encoding="utf-8") as f:
+                hw = json.load(f)["display"]["hardware"]
+            rows, cols = int(hw["rows"]), int(hw["cols"])
+            chain, parallel = int(hw.get("chain_length", 1)), int(hw.get("parallel", 1))
+            size = (cols * chain, rows * parallel)
+            self.logger.info("Ketchup red zone: panel layout %dx%d (cols %d x chain %d, rows %d x parallel %d)",
+                             size[0], size[1], cols, chain, rows, parallel)
+            return size
+        except Exception as e:
+            self.logger.warning("Ketchup red zone: could not read panel layout from config.json: %s", e)
+            return None
 
     def _load_banner_style(self, config: Dict[str, Any]) -> None:
         """Font and colour for the banner. The size is set from the matrix, so only the font file and colour are read here."""
