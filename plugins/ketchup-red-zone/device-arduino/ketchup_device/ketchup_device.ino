@@ -17,7 +17,7 @@
     Alexa             "Ketchup Lights" on/off (Espalexa). Stays on until turned off.
 
   Libraries (Arduino Library Manager):
-    Adafruit NeoPixel, ESP32Servo, ArduinoJson (v7), Espalexa
+    Adafruit NeoPixel, ArduinoJson (v7), Espalexa
 
   Copy wifi_secrets.h.example to wifi_secrets.h and fill in your WiFi details.
 */
@@ -28,7 +28,6 @@
 #include <Preferences.h>
 #include <ArduinoOTA.h>
 #include <Adafruit_NeoPixel.h>
-#include <ESP32Servo.h>
 #include <ArduinoJson.h>
 #include <Espalexa.h>
 #include "wifi_secrets.h"
@@ -54,7 +53,7 @@ struct Settings {
   float idleBrightness = 0.16f;    // ambient and idle dim level (about 40 of 255)
   bool servoEnabled = false;       // keep false until calibrated
   float uprightDeg = 0, pourDeg = 90;
-  float servoMinDeg = 0, servoMaxDeg = 180;
+  float servoMinDeg = -9, servoMaxDeg = 180;  // -9 deg = 505 us, the lowest position above the 500 us servo limit
   float pourMoveSec = 5.5f;        // time to travel rest -> pour
   float returnMoveSec = 5.5f;      // time to travel pour -> rest (same pace as the pour)
   float lightsOffSec = 0.5f;       // lights go off this long before the return starts
@@ -84,7 +83,11 @@ bool networkStarted = false;  // web server and Alexa device are running
 bool ambientOn() { return ambientByGame || ambientByAlexa; }
 
 Adafruit_NeoPixel strip(MAX_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
-Servo bottleServo;
+// Servo drive: plain LEDC PWM at 50 Hz, the same as the bench test. No servo library.
+const int SERVO_FREQ_HZ = 50;
+const int SERVO_RES_BITS = 16;
+const int SERVO_MIN_US = 300;   // lowest pulse sent (covers angles below 0)
+const int SERVO_MAX_US = 2700;  // highest pulse sent
 WebServer server(80);
 Espalexa espalexa;
 Preferences prefs;
@@ -176,9 +179,23 @@ void loadSettings() {
 }
 
 // ── Servo ────────────────────────────────────────────────────────────────────
+// Degrees to pulse width (0 deg = 600 us, 180 deg = 2500 us). Keeps every position at or above 500 us.
+// Writing pulse widths directly lets angles go below 0, matching the bench test.
+int angleToMicros(float angle) {
+  return 600 + (int)(angle / 180.0f * 1900.0f);  // 0 deg = 600 us, 180 deg = 2500 us
+}
+
+// Sends a pulse width in microseconds to the servo, limited to the safe range.
+void writeServoMicros(int us) {
+  us = constrain(us, SERVO_MIN_US, SERVO_MAX_US);
+  const uint32_t maxDuty = (1UL << SERVO_RES_BITS) - 1;
+  const float periodUs = 1000000.0f / SERVO_FREQ_HZ;
+  ledcWrite(SERVO_PIN, (uint32_t)((us / periodUs) * maxDuty));
+}
+
 void writeServo(float angle) {
   servoAngle = angle;
-  if (cfg.servoEnabled) bottleServo.write((int)angle);
+  if (cfg.servoEnabled) writeServoMicros(angleToMicros(angle));
 }
 
 // Bottle travel between upright and pour, in servo degrees.
@@ -193,7 +210,8 @@ bool stepServo(unsigned long nowMs, float degPerSec, float moveSec) {
     servoAngle = servoTarget;
     return (nowMs - moveStartMs) >= moveSec * 1000.0f;
   }
-  float dt = (nowMs - lastStepMs) / 1000.0f;
+  // Guard against time going backwards (unsigned math would wrap and jump the horn to the target).
+  float dt = (nowMs > lastStepMs) ? (nowMs - lastStepMs) / 1000.0f : 0.0f;
   lastStepMs = nowMs;
   float step = degPerSec * dt;
   float diff = servoTarget - servoAngle;
@@ -344,6 +362,41 @@ void handleAmbientOff() {
   sendJson(200, "{\"ok\":true}");
 }
 
+// POST /calibrate/nudge  {"target":"rest"|"pour","deg":2}
+// Moves the rest or pour angle by deg. Positive is counter-clockwise, which is the direction
+// of the pour, so the same value works whichever way the servo is mounted. Saved to flash.
+void handleCalibrateNudge() {
+  if (state != IDLE) {
+    sendJson(409, "{\"ok\":false,\"error\":\"busy\"}");
+    return;
+  }
+  JsonDocument d;
+  if (deserializeJson(d, server.arg("plain")) != DeserializationError::Ok) {
+    sendJson(400, "{\"ok\":false,\"error\":\"bad json\"}");
+    return;
+  }
+  String target = d["target"] | "";
+  float deg = d["deg"] | 0.0f;
+  float sign = (cfg.pourDeg >= cfg.uprightDeg) ? 1.0f : -1.0f;
+  if (target == "rest") {
+    cfg.uprightDeg = clampAngle(cfg.uprightDeg + sign * deg);
+    if (cfg.servoEnabled) writeServo(cfg.uprightDeg);  // move the horn to the new rest now
+  } else if (target == "pour") {
+    cfg.pourDeg = clampAngle(cfg.pourDeg + sign * deg);
+  } else {
+    sendJson(400, "{\"ok\":false,\"error\":\"target must be rest or pour\"}");
+    return;
+  }
+  saveSettings();
+  JsonDocument out;
+  out["ok"] = true;
+  out["upright_deg"] = cfg.uprightDeg;
+  out["pour_deg"] = cfg.pourDeg;
+  String body;
+  serializeJson(out, body);
+  sendJson(200, body.c_str());
+}
+
 // Called by Espalexa when Alexa turns the light on or off. Any brightness above 0 counts as on.
 void onAlexaBrightness(uint8_t brightness) {
   ambientByAlexa = brightness > 0;
@@ -351,8 +404,17 @@ void onAlexaBrightness(uint8_t brightness) {
 }
 
 // Starts the web server (through Espalexa) and the Alexa device. Needs WiFi, so it runs once WiFi is up.
+// Espalexa only sees Hue API requests through the web server's not-found hook, and it does not
+// set that hook when given an existing server. So we pass them on ourselves.
+void handleNotFoundForAlexa() {
+  if (!espalexa.handleAlexaApiCall(server.uri(), server.arg(0))) {
+    server.send(404, "text/plain", "Not Found");
+  }
+}
+
 void startNetworkServices() {
   espalexa.addDevice("Ketchup Lights", onAlexaBrightness, 0);
+  server.onNotFound(handleNotFoundForAlexa);
   espalexa.begin(&server);  // also starts the web server
   networkStarted = true;
   Serial.println("Web server and Alexa device \"Ketchup Lights\" started");
@@ -454,12 +516,12 @@ void setup() {
   strip.clear();
   strip.show();
 
-  ESP32PWM::allocateTimer(0);
-  bottleServo.setPeriodHertz(50);
-  bottleServo.attach(SERVO_PIN, 500, 2400);
+  if (!ledcAttach(SERVO_PIN, SERVO_FREQ_HZ, SERVO_RES_BITS)) {
+    Serial.println("ERROR: servo PWM attach failed");
+  }
   if (cfg.servoEnabled) {
     servoAngle = cfg.uprightDeg;
-    bottleServo.write((int)servoAngle);
+    writeServoMicros(angleToMicros(servoAngle));
   }
 
   connectWifi();
@@ -472,6 +534,7 @@ void setup() {
   server.on("/test/servo", HTTP_POST, handleTestServo);
   server.on("/ambient/on", HTTP_POST, handleAmbientOn);
   server.on("/ambient/off", HTTP_POST, handleAmbientOff);
+  server.on("/calibrate/nudge", HTTP_POST, handleCalibrateNudge);
   if (WiFi.status() == WL_CONNECTED) startNetworkServices();  // otherwise loop() starts them when WiFi comes up
   Serial.println("Ketchup device ready");
 }
@@ -524,7 +587,7 @@ void loop() {
 
   if (networkStarted) espalexa.loop();
   server.handleClient();
-  updateStateMachine(nowMs);
+  updateStateMachine(millis());  // fresh time: a /pour handled above sets its own start time
 
   if (nowMs - lastRenderMs >= 20) {
     lastRenderMs = nowMs;

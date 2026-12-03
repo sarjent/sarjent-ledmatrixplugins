@@ -1,6 +1,6 @@
 # Ketchup Device Interface
 
-**Version:** 0.7.0 (2026-11-30)
+**Version:** 0.10.1 (2026-12-03)
 
 This file is the shared contract between the hardware side and the plugin side. Both sides build against this version. If you change anything in this file, bump the version and say which side needs to update.
 
@@ -45,6 +45,10 @@ Base URL: `http://<device_host>:<device_port>` (port 80 by default). Bodies are 
 | POST | `/config` | 200 `{"ok":true}` | 400 bad JSON, 409 busy | Apply settings. Partial bodies allowed. Saved to flash. |
 | POST | `/test/leds` | 200 `{"ok":true}` | 409 busy | Run the pour lights for 6 s. Servo not touched. |
 | POST | `/test/servo` | 200 `{"ok":true}` | 403 servo disabled, 409 busy | Move to pour and back. Lights off. |
+| POST | `/ambient/on` | 200 `{"ok":true}` | — | Game-schedule ambient on. Lights show dim red at `idle_brightness`. Sent by the plugin 15 minutes before kickoff. |
+| POST | `/ambient/off` | 200 `{"ok":true}` | — | Game-schedule ambient off. Lights stay on if Alexa has them on. |
+| POST | `/calibrate/nudge` | 200 `{ok, upright_deg, pour_deg}` | 400 bad body, 409 busy | Body `{"target":"rest"\|"pour","deg":2}`. Moves the rest or pour angle by `deg`. Positive is counter-clockwise (the pour direction). Saved to flash. |
+| Alexa | "Ketchup Lights" | — | — | Espalexa device on the LAN. On/off only. Stays on until turned off. Separate flag from `/ambient`. |
 
 Rules:
 - `/pour` only starts from `IDLE`. Anything received while moving is refused with 409, with no queue.
@@ -66,11 +70,11 @@ These names are the contract. The plugin sends only the keys listed here (`DEVIC
 | `max_brightness` | float | 0.25 | 0–1 | Red brightness during a pour. Power cap. |
 | `white_brightness` | float | 0.15 | 0–1 | White brightness during a pour |
 | `idle_lights` | string | `"off"` | `"off"` or `"dim"` | Lights between events |
-| `idle_brightness` | float | 0.05 | 0–1 | Dim brightness when `idle_lights` is `"dim"` |
+| `idle_brightness` | float | 0.16 | 0–1 | Dim red level for ambient and for `idle_lights` `"dim"` (about 40 of 255) |
 | `servo_enabled` | bool | false | — | Allow servo motion. Keep false until calibrated. |
 | `servo_upright_deg` | float | 0 | 0–180 | Servo angle, bottle upright |
 | `servo_pour_deg` | float | 90 | 0–180 | Servo angle that gives 120° bottle travel. Calibrate. |
-| `servo_min_deg` | float | 0 | 0–180 | Hard lower limit for servo motion |
+| `servo_min_deg` | float | -10 | -90–180 (pulses below -18 deg are clamped by the 300 us attach limit) | Hard lower limit for servo motion |
 | `servo_max_deg` | float | 180 | 0–180 | Hard upper limit for servo motion |
 | `pour_move_seconds` | float | 5.5 | 1–30 | Time to travel rest → pour. Speed is travel ÷ this time. |
 | `return_move_seconds` | float | 5.5 | 1–30 | Time to travel pour → rest. Same pace as the pour by default. |
@@ -138,6 +142,10 @@ Lights:
 
 ## 7. Change log
 
+- **0.10.1 (2026-12-03):** servo attach range 300–2700 µs so pulses below 500 µs reach the servo. `servo_min_deg` default -10 (389 µs). Without the wider attach range, the library clamped small counter-clockwise steps to 0°.
+- **0.10.0 (2026-12-03):** servo written as pulse widths on the 500–2500 µs scale (0° = 500 µs, 180° = 2500 µs), so angles can go below 0. `servo_min_deg` default is -45. The bench test used the same scale.
+- **0.9.0 (2026-12-03):** `/calibrate/nudge` lets rest or pour be trimmed by a few degrees from the app side, without moving the horn. Positive is counter-clockwise.
+- **0.8.0 (2026-12-03):** ambient lights. `/ambient/on` and `/ambient/off` from the game schedule, plus an Alexa device "Ketchup Lights" (Espalexa). Two separate flags, so the game schedule can't turn off lights set from Alexa. Dim red default raised to 0.16 for ambient and idle. Pour stays at 0.25.
 - **0.7.0 (2026-11-30):** `/status` adds `wifi_connected`, `ip`, `rssi`, and `hostname`. The device advertises `ketchup-device.local` over mDNS. Serial output reports connect, drop, and reconnect attempts.
 - **0.6.1 (2026-11-30):** servo signal pin changed from GPIO18 to GPIO25, approved by the user. Production firmware `SERVO_PIN` updated to match.
 - **0.6.0 (2026-11-30):** after the hold, the bottle returns to zero but the lights stay on until the red zone exit or game end. New `resting_lit` state. `/reset` from `resting_lit` turns the lights off at once with no servo movement.

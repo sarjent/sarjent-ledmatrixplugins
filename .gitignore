@@ -1,3 +1,6 @@
 
 # WiFi credentials for the Ketchup device. Never commit.
 **/wifi_secrets.h
+
+# Arduino build output folders
+**/build/

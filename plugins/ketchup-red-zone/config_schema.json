@@ -52,11 +52,30 @@
       "type": "object",
       "description": "RGB colour for the RED ZONE banner",
       "properties": {
-        "r": { "type": "integer", "minimum": 0, "maximum": 255, "default": 255 },
-        "g": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 },
-        "b": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 }
+        "r": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "default": 255
+        },
+        "g": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "default": 0
+        },
+        "b": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "default": 0
+        }
       },
-      "default": { "r": 255, "g": 0, "b": 0 }
+      "default": {
+        "r": 255,
+        "g": 0,
+        "b": 0
+      }
     },
     "device_host": {
       "type": "string",
@@ -136,7 +155,10 @@
     "idle_lights": {
       "type": "string",
       "description": "Lights between events: off, or dim at idle_brightness",
-      "enum": ["off", "dim"],
+      "enum": [
+        "off",
+        "dim"
+      ],
       "default": "off"
     },
     "idle_brightness": {
@@ -167,9 +189,9 @@
     },
     "servo_min_deg": {
       "type": "number",
-      "description": "Hard lower limit for servo motion (degrees)",
-      "default": 0,
-      "minimum": 0,
+      "description": "Hard lower limit for servo motion (degrees). Negative values give counter-clockwise room from the mounting zero.",
+      "default": -10,
+      "minimum": -90,
       "maximum": 180
     },
     "servo_max_deg": {
