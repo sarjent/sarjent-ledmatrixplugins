@@ -178,7 +178,7 @@ class KetchupRedZonePlugin(BasePlugin):
 
     def _best_banner_layout(self, width: int, height: int) -> Dict[str, Any]:
         """Largest font size for one line or two lines of RED ZONE that fits the matrix."""
-        candidates = [(["RED ZONE"], 0.94), (["RED", "ZONE"], 0.94)]
+        candidates = [(["RED ZONE"], 0.84), (["RED", "ZONE"], 0.84)]
         best: Optional[Dict[str, Any]] = None
         for lines, fill_w in candidates:
             size = 1
@@ -195,7 +195,7 @@ class KetchupRedZonePlugin(BasePlugin):
                 gap = max(1, size // 6) if len(lines) > 1 else 0
                 line_h = max(heights)
                 total_h = line_h * len(lines) + gap * (len(lines) - 1)
-                if max(widths) <= width * fill_w and total_h <= height * 0.92:
+                if max(widths) <= width * fill_w and total_h <= height * 0.70:
                     fit = {"lines": lines, "font": font, "stroke": stroke,
                            "line_h": line_h, "gap": gap, "size": size}
                     size += 1
