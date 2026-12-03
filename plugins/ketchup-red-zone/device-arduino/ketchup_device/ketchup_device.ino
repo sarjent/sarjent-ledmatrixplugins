@@ -443,11 +443,15 @@ void handleConfig() {
     sendJson(400, "{\"ok\":false,\"error\":\"bad json\"}");
     return;
   }
+  int oldCount = cfg.ledCount;
   applyJson(d.as<JsonObjectConst>());
-  // Applying the new strip length needs a re-init.
-  strip.updateLength(cfg.ledCount);
-  strip.begin();
-  strip.setBrightness(255);
+  // Resize only when the LED count changes, and never call strip.begin() again: a second begin()
+  // stops the LED output on this ESP32 core until the next reboot. begin() runs once, in setup().
+  if (cfg.ledCount != oldCount) {
+    strip.clear();
+    strip.show();
+    strip.updateLength(cfg.ledCount);
+  }
   saveSettings();
   sendJson(200, "{\"ok\":true}");
 }
