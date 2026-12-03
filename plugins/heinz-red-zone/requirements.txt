@@ -1,0 +1,2 @@
+# Heinz Red Zone Plugin Dependencies
+# No additional dependencies. Uses the Python standard library only.

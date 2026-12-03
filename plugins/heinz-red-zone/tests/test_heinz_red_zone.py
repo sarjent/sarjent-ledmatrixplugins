@@ -1,0 +1,300 @@
+"""
+Offline checks for the Heinz Red Zone plugin. No network, no hardware.
+
+Run from anywhere:
+    python plugins/heinz-red-zone/tests/test_heinz_red_zone.py
+
+If LEDMatrix is checked out next to this repo, set LEDMATRIX_SRC to the LEDMatrix root
+(the folder that contains src/) to run the plugin against LEDMatrix's real BasePlugin.
+LEDMatrix's own requirements must be installed for that to import:
+    LEDMATRIX_SRC=C:\\path\\to\\LEDMatrix python plugins/heinz-red-zone/tests/test_heinz_red_zone.py
+"""
+
+import logging
+import os
+import sys
+import types
+import urllib.error
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+PLUGIN_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PLUGIN_DIR))
+
+LEDMATRIX_SRC = os.environ.get("LEDMATRIX_SRC")
+if LEDMATRIX_SRC:
+    sys.path.insert(0, LEDMATRIX_SRC)
+else:
+    # Stub LEDMatrix's BasePlugin so manager.py imports outside the LEDMatrix tree.
+    class _BasePlugin:
+        def __init__(self, plugin_id, config, display_manager, cache_manager, plugin_manager):
+            self.plugin_id = plugin_id
+            self.config = config
+            self.display_manager = display_manager
+            self.logger = logging.getLogger("test")
+            self.enabled = config.get("enabled", True)
+
+        def on_config_change(self, new_config):
+            self.config = new_config
+
+    for name in ["src", "src.plugin_system", "src.plugin_system.base_plugin"]:
+        sys.modules[name] = types.ModuleType(name)
+    sys.modules["src.plugin_system.base_plugin"].BasePlugin = _BasePlugin
+
+import redzone  # noqa: E402
+import effects  # noqa: E402
+import manager  # noqa: E402
+
+logging.basicConfig(level=logging.WARNING, format="%(message)s")
+
+REAL_ON_EVENT = effects.Effects.on_event
+fired = []
+effects.Effects.on_event = lambda self, ev: fired.append(ev)
+
+
+def event(eid, state, poss=None, rz=False, date="2026-11-29T18:00Z", steelers=True):
+    comps = [{"team": {"id": "23", "abbreviation": "PIT"}}] if steelers else []
+    comps.append({"team": {"id": "99", "abbreviation": "XXX"}})
+    comp = {"competitors": comps, "situation": {"possession": poss, "isRedZone": rz}}
+    return {"id": eid, "date": date, "status": {"type": {"state": state}}, "competitions": [comp]}
+
+
+def make(extra=None):
+    cfg = {"device_host": "", "enabled": True}
+    cfg.update(extra or {})
+    return manager.HeinzRedZonePlugin("heinz-red-zone", cfg, None, None, None)
+
+
+class FakeDisplay:
+    """Stands in for LEDMatrix's display manager. The plugin sets .image and calls update_display()."""
+
+    width = 64
+    height = 32
+
+    def __init__(self):
+        self.image = None
+        self.updates = 0
+
+    def update_display(self):
+        self.updates += 1
+
+
+failures = 0
+
+
+def check(label, cond):
+    global failures
+    print(("PASS " if cond else "FAIL ") + label)
+    if not cond:
+        failures += 1
+
+
+now = datetime(2026, 11, 29, 12, 0, tzinfo=timezone.utc)
+
+# 1. Red zone edges, with the tracker already seeded by a first quiet snapshot
+t = redzone.RedZoneTracker()
+check("first snapshot seeds silently", t.update(redzone.parse_event(event("1", "in", "99", False))) == [])
+check("enter fires once", t.update(redzone.parse_event(event("1", "in", "23", True))) == ["redzone_enter"])
+check("repeat in red zone is silent", t.update(redzone.parse_event(event("1", "in", "23", True))) == [])
+check("opponent ball in red zone is not Steelers RZ", t.update(redzone.parse_event(event("1", "in", "99", True))) == ["redzone_exit"])
+check("opponent ball stays silent", t.update(redzone.parse_event(event("1", "in", "99", True))) == [])
+check("steelers back in RZ fires enter", t.update(redzone.parse_event(event("1", "in", "23", True))) == ["redzone_enter"])
+check("halftime (no situation) exits", t.update(redzone.parse_event(event("1", "in", None, False))) == ["redzone_exit"])
+t.update(redzone.parse_event(event("1", "in", "23", True)))
+check("final while in RZ exits then game_end", t.update(redzone.parse_event(event("1", "post", "23", True))) == ["redzone_exit", "game_end"])
+
+# 2. Restart mid red zone must not replay a pour
+t2 = redzone.RedZoneTracker()
+check("restart in red zone seeds silently", t2.update(redzone.parse_event(event("9", "in", "23", True))) == [])
+check("restart in red zone still reports state", t2.in_red_zone is True)
+check("restart: next quiet poll exits without pour", t2.update(redzone.parse_event(event("9", "in", "23", False))) == ["redzone_exit"])
+
+# 3. Non-Steelers games are ignored by parse
+check("non-PIT game returns None", redzone.parse_event(event("2", "in", "99", True, steelers=False)) is None)
+
+# 4. Schedule wait tiers
+p = make()
+p._kickoff = None
+check("no game -> base interval", p._schedule_wait(now) == 3600)
+p._kickoff = now + timedelta(minutes=10)
+check("kickoff in 10 min -> 60s", p._schedule_wait(now) == 60)
+p._kickoff = now + timedelta(hours=1)
+check("kickoff in 1 h -> 300s", p._schedule_wait(now) == 300)
+p._kickoff = now + timedelta(hours=6)
+check("kickoff in 6 h -> wait until 2h before, capped at base", p._schedule_wait(now) == 3600)
+p._kickoff = now + timedelta(hours=2, minutes=30)
+check("kickoff in 2.5 h -> wait 30 min", p._schedule_wait(now) == 1800)
+
+# 5. live_poll_seconds clamp
+p2 = make({"live_poll_seconds": 2})
+check("live poll clamped to 10", p2.live_poll_seconds == 10.0)
+
+# 6. Schedule check: one dated call, no live id for a pre game
+calls = []
+
+
+def fake_fetch(params=None):
+    calls.append(params)
+    return [event("5", "pre", None, False, date="2026-11-29T18:00Z")]
+
+
+manager.fetch_scoreboard = fake_fetch
+p3 = make()
+p3._check_schedule(now)
+check("schedule check made one dated call", len(calls) == 1 and "dates" in calls[0])
+check("pre game sets kickoff, no live id", p3._live_event_id is None and p3._kickoff is not None)
+
+# 7. Live game: schedule finds it, live poll tracks edges, final stops polling
+state = {"events": [event("7", "in", "23", False)]}
+manager.fetch_scoreboard = lambda params=None: (calls.append(params) or state["events"])
+fired.clear()
+p4 = make()
+p4._check_schedule(now)
+check("live game found by schedule", p4._live_event_id == "7")
+p4._poll_live(now)  # seeds silently at no red zone
+state["events"] = [event("7", "in", "23", True)]
+p4._poll_live(now)
+check("live poll fires redzone_enter", fired == ["redzone_enter"])
+check("has_live_content true during red zone", p4.has_live_content() is True)
+state["events"] = [event("7", "post", "23", True)]
+p4._poll_live(now)
+check("final fires exit + game_end and clears live id", fired[-2:] == ["redzone_exit", "game_end"] and p4._live_event_id is None)
+check("has_live_content false after final", p4.has_live_content() is False)
+
+# 8. Live priority wiring
+check("live modes point at the plugin's display mode", p4.get_live_modes() == ["heinz_red_zone"])
+
+# 9. Display: blinks RED ZONE only while in the red zone, and always updates
+def is_blank(img):
+    return all(px == (0, 0, 0) for px in img.getdata())
+
+
+def has_red(img):
+    return any(px[0] > 0 and px[1] == 0 and px[2] == 0 for px in img.getdata())
+
+
+fd = FakeDisplay()
+p5 = make()
+p5.display_manager = fd
+p5._tracker.in_red_zone = False
+p5.display()
+check("outside red zone: frame is blank and updated", is_blank(fd.image) and fd.updates == 1)
+check("frame matches the matrix size (64x32)", fd.image.size == (64, 32))
+
+p5._tracker.in_red_zone = True
+on_seen = off_seen = red_seen = False
+fake_clock = {"t": 100.0}
+manager.time.monotonic = lambda: fake_clock["t"]
+for step in range(40):
+    fake_clock["t"] = 100.0 + step * 0.1  # 4 seconds of frames at 0.1 s each, period 1.0 s
+    p5.display()
+    if has_red(fd.image):
+        on_seen = True
+        red_seen = True
+    else:
+        off_seen = True
+check("in red zone: RED ZONE blinks on and off", on_seen and off_seen)
+check("in red zone: lit frames use the banner colour", red_seen)
+
+p5._load_banner_style({"banner_color": {"r": 0, "g": 255, "b": 0}})
+p5._tracker.in_red_zone = True
+fake_clock["t"] = 100.0  # phase 0, inside the on half
+p5.display()
+check("banner colour from config is used", any(px[1] > 0 and px[0] == 0 and px[2] == 0 for px in fd.image.getdata()))
+
+# 10. Device config payload carries only device keys, in the same names as the firmware
+p6 = make({"led_count": 160, "red_pixels_start": 5, "servo_enabled": False, "device_host": "10.0.0.5", "blink_period_seconds": 1.0, "live_priority": True})
+payload = p6._device_payload()
+check("payload has led_count and servo_enabled", payload.get("led_count") == 160 and payload.get("servo_enabled") is False)
+check("payload excludes Pi-only keys", "blink_period_seconds" not in payload and "live_priority" not in payload and "device_host" not in payload)
+
+
+# 11. Effects: real HTTP paths, 409 handling, offline handling
+sent = []
+busy = {"on": False, "offline": False}
+
+
+class _Resp:
+    def __init__(self, body=b"{}"):
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+def fake_urlopen(req, timeout=None):
+    sent.append((req.get_method(), req.full_url))
+    if busy["offline"]:
+        raise urllib.error.URLError("unreachable")
+    if busy["on"] and req.full_url.endswith("/pour"):
+        raise urllib.error.HTTPError(req.full_url, 409, "busy", None, None)
+    return _Resp(b'{"ok":true}')
+
+
+effects.urllib.request.urlopen = fake_urlopen
+eff = effects.Effects("10.0.0.5", 80, logging.getLogger("test"))
+effects.Effects.on_event = REAL_ON_EVENT
+
+sent.clear()
+eff.on_event("redzone_enter")
+check("enter POSTs /pour", sent == [("POST", "http://10.0.0.5:80/pour")])
+
+sent.clear()
+eff.on_event("redzone_exit")
+check("exit POSTs /reset", sent == [("POST", "http://10.0.0.5:80/reset")])
+
+sent.clear()
+eff.on_event("game_end")
+check("game_end POSTs /reset", sent == [("POST", "http://10.0.0.5:80/reset")])
+
+busy["on"] = True
+try:
+    eff.on_event("redzone_enter")
+    check("busy 409 is swallowed, not raised", True)
+except Exception:
+    check("busy 409 is swallowed, not raised", False)
+busy["on"] = False
+
+busy["offline"] = True
+try:
+    eff.on_event("redzone_enter")
+    check("offline device is swallowed, not raised", True)
+except Exception:
+    check("offline device is swallowed, not raised", False)
+busy["offline"] = False
+
+sent.clear()
+ok = eff.send_config({"led_count": 160})
+check("send_config POSTs /config and reports success", ok and sent == [("POST", "http://10.0.0.5:80/config")])
+
+# 12. Config push retries while the device is unreachable, then stops once accepted
+busy["offline"] = True
+p7 = make({"led_count": 160, "device_host": "10.0.0.5"})
+p7._effects = effects.Effects("10.0.0.5", 80, logging.getLogger("test"))
+p7._push_device_config(0.0)
+check("offline: not synced, retry scheduled", p7._device_config_synced is False and p7._next_config_push > 0)
+busy["offline"] = False
+p7._push_device_config(0.0)  # too early, should be skipped by the retry timer
+check("retry timer respected", p7._device_config_synced is False)
+p7._push_device_config(p7._next_config_push + 1)
+check("after retry window: synced", p7._device_config_synced is True)
+
+# 13. simulate_red_zone forces the banner and live priority, with no tracker state
+p8 = make({"simulate_red_zone": True})
+check("simulate_red_zone: live content on without a red zone", p8.has_live_content() is True and p8._tracker.in_red_zone is False)
+fd8 = FakeDisplay()
+p8.display_manager = fd8
+fake_clock["t"] = 100.0
+p8.display()
+check("simulate_red_zone: banner drawn", has_red(fd8.image))
+p9 = make()
+check("simulate off: no live content", p9.has_live_content() is False)
+
+print("\nFAILURES:", failures)
+sys.exit(1 if failures else 0)

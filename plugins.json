@@ -148,6 +148,31 @@
       "verified": false,
       "screenshot": "",
       "latest_version": "2.0.3"
+    },
+    {
+      "id": "heinz-red-zone",
+      "name": "Heinz Red Zone",
+      "description": "Pours a Heinz bottle and runs a red LED strip when the Pittsburgh Steelers enter the red zone, with a blinking RED ZONE banner on the matrix. Polls ESPN only during live games.",
+      "author": "sarjent",
+      "category": "sports",
+      "tags": [
+        "nfl",
+        "steelers",
+        "football",
+        "servo",
+        "led",
+        "lights",
+        "espn"
+      ],
+      "repo": "https://github.com/sarjent/sarjent-ledmatrixplugins",
+      "branch": "main",
+      "plugin_path": "plugins/heinz-red-zone",
+      "stars": 0,
+      "downloads": 0,
+      "last_updated": "2026-12-03",
+      "verified": false,
+      "screenshot": "",
+      "latest_version": "1.0.0"
     }
   ]
 }

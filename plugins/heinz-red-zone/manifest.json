@@ -1,0 +1,42 @@
+{
+  "id": "heinz-red-zone",
+  "name": "Heinz Red Zone",
+  "version": "1.0.0",
+  "author": "sarjent",
+  "description": "Runs a servo and a red LED pour animation from one ESP32 when the Pittsburgh Steelers enter the red zone with the ball. Polls ESPN only while a Steelers game is live.",
+  "entry_point": "manager.py",
+  "class_name": "HeinzRedZonePlugin",
+  "category": "sports",
+  "tags": [
+    "nfl",
+    "steelers",
+    "football",
+    "servo",
+    "led",
+    "lights",
+    "espn"
+  ],
+  "display_modes": [
+    "heinz_red_zone"
+  ],
+  "update_interval": 300,
+  "default_duration": 0,
+  "requires": {
+    "python": ">=3.9"
+  },
+  "api_requirements": [
+    {
+      "name": "ESPN API",
+      "required": true,
+      "description": "ESPN public NFL scoreboard (no API key required)",
+      "url": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+    },
+    {
+      "name": "Heinz device",
+      "required": true,
+      "description": "ESP32 running device-arduino/heinz_device (Arduino firmware) on the same local network",
+      "url": "http://<device-host>/pour"
+    }
+  ],
+  "license": "MIT"
+}

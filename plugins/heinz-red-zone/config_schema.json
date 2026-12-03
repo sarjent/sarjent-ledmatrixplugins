@@ -1,0 +1,212 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "title": "Heinz Red Zone Configuration",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "Enable or disable the plugin",
+      "default": true
+    },
+    "display_duration": {
+      "type": "number",
+      "description": "Rotation slot length when no red zone is active. Keep short so the plugin doesn't take up screen time. Live priority takes over during a red zone.",
+      "default": 0.1,
+      "minimum": 0.1
+    },
+    "live_priority": {
+      "type": "boolean",
+      "description": "Interrupt the Vegas ticker and show RED ZONE while the Steelers are in the red zone. Vegas resumes on exit.",
+      "default": true
+    },
+    "blink_period_seconds": {
+      "type": "number",
+      "description": "Full on/off cycle for the RED ZONE text on the matrix",
+      "default": 1.0,
+      "minimum": 0.2,
+      "maximum": 5
+    },
+    "font": {
+      "type": "string",
+      "description": "Font file for the RED ZONE banner (from LEDMatrix assets/fonts/). Same choices as nfl-draft-ticker.",
+      "default": "PressStart2P-Regular.ttf",
+      "enum": [
+        "4x6-font.ttf",
+        "5by7.regular.ttf",
+        "PressStart2P-Regular.ttf"
+      ]
+    },
+    "simulate_red_zone": {
+      "type": "boolean",
+      "description": "Test only. Forces the RED ZONE banner and live priority on, with no ESPN or device traffic. Turn off after testing.",
+      "default": false
+    },
+    "banner_font_size": {
+      "type": "integer",
+      "description": "Font size for the RED ZONE banner. At 8 with PressStart2P, the text is 64 px wide, which fills a 64-pixel matrix.",
+      "default": 8,
+      "minimum": 4,
+      "maximum": 16
+    },
+    "banner_color": {
+      "type": "object",
+      "description": "RGB colour for the RED ZONE banner",
+      "properties": {
+        "r": { "type": "integer", "minimum": 0, "maximum": 255, "default": 255 },
+        "g": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 },
+        "b": { "type": "integer", "minimum": 0, "maximum": 255, "default": 0 }
+      },
+      "default": { "r": 255, "g": 0, "b": 0 }
+    },
+    "device_host": {
+      "type": "string",
+      "description": "Hostname or IP of the Heinz bottle ESP32. Leave empty to keep the plugin idle.",
+      "default": ""
+    },
+    "device_port": {
+      "type": "integer",
+      "description": "Port of the device's HTTP server",
+      "default": 80,
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "live_poll_seconds": {
+      "type": "number",
+      "description": "Seconds between ESPN checks while a Steelers game is live. Values below 10 are raised to 10.",
+      "default": 15,
+      "minimum": 10
+    },
+    "schedule_check_minutes": {
+      "type": "integer",
+      "description": "Minutes between schedule lookups when no Steelers game is live. Lookups get more frequent as kickoff approaches.",
+      "default": 60,
+      "minimum": 5
+    },
+    "max_backoff_seconds": {
+      "type": "integer",
+      "description": "Longest wait after repeated ESPN errors",
+      "default": 300,
+      "minimum": 60
+    },
+    "led_count": {
+      "type": "integer",
+      "description": "Number of pixels on the strip. Must match the strip you cut.",
+      "default": 160,
+      "minimum": 1,
+      "maximum": 600
+    },
+    "red_pixels_start": {
+      "type": "integer",
+      "description": "First pixel (0-based) that shows red during a pour",
+      "default": 5,
+      "minimum": 0
+    },
+    "red_pixels_end": {
+      "type": "integer",
+      "description": "Last pixel (inclusive) that shows red during a pour",
+      "default": 159,
+      "minimum": 0
+    },
+    "white_pixels_start": {
+      "type": "integer",
+      "description": "First pixel (0-based) that shows white behind the cap",
+      "default": 0,
+      "minimum": 0
+    },
+    "white_pixels_end": {
+      "type": "integer",
+      "description": "Last pixel (inclusive) that shows white behind the cap",
+      "default": 4,
+      "minimum": 0
+    },
+    "max_brightness": {
+      "type": "number",
+      "description": "Red brightness during a pour, 0 to 1. Keep low until the current draw is measured.",
+      "default": 0.25,
+      "minimum": 0,
+      "maximum": 1
+    },
+    "white_brightness": {
+      "type": "number",
+      "description": "White brightness during a pour, 0 to 1",
+      "default": 0.15,
+      "minimum": 0,
+      "maximum": 1
+    },
+    "idle_lights": {
+      "type": "string",
+      "description": "Lights between events: off, or dim at idle_brightness",
+      "enum": ["off", "dim"],
+      "default": "off"
+    },
+    "idle_brightness": {
+      "type": "number",
+      "description": "Brightness used when idle_lights is dim, 0 to 1",
+      "default": 0.05,
+      "minimum": 0,
+      "maximum": 1
+    },
+    "servo_enabled": {
+      "type": "boolean",
+      "description": "Allow the device to move the servo. Keep false until the linkage and endpoints are calibrated.",
+      "default": false
+    },
+    "servo_upright_deg": {
+      "type": "number",
+      "description": "Servo angle (degrees) that holds the bottle upright. Set on the bench.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "servo_pour_deg": {
+      "type": "number",
+      "description": "Servo angle (degrees) that gives about 120 degrees of bottle travel. Set on the bench.",
+      "default": 90,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "servo_min_deg": {
+      "type": "number",
+      "description": "Hard lower limit for servo motion (degrees)",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "servo_max_deg": {
+      "type": "number",
+      "description": "Hard upper limit for servo motion (degrees)",
+      "default": 180,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "pour_move_seconds": {
+      "type": "number",
+      "description": "Seconds for the bottle to tilt from upright to the pour position. Keep it slow, about 5 to 6 seconds.",
+      "default": 5.5,
+      "minimum": 1,
+      "maximum": 30
+    },
+    "return_move_seconds": {
+      "type": "number",
+      "description": "Seconds for the bottle to return from the pour position to upright. Same pace as the pour by default.",
+      "default": 5.5,
+      "minimum": 1,
+      "maximum": 30
+    },
+    "lights_off_seconds": {
+      "type": "number",
+      "description": "Seconds the lights stay off before the bottle starts to return upright",
+      "default": 0.5,
+      "minimum": 0,
+      "maximum": 10
+    },
+    "pour_hold_seconds": {
+      "type": "number",
+      "description": "How long the bottle stays in the pour position before returning to zero. Lights stay on for this time.",
+      "default": 120,
+      "minimum": 0,
+      "maximum": 3600
+    }
+  },
+  "additionalProperties": false
+}
