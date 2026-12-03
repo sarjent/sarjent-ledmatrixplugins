@@ -19,13 +19,6 @@
       "description": "Interrupt the Vegas ticker and show RED ZONE while the Steelers are in the red zone. Vegas resumes on exit.",
       "default": true
     },
-    "blink_period_seconds": {
-      "type": "number",
-      "description": "Full on/off cycle for the RED ZONE text on the matrix",
-      "default": 1.0,
-      "minimum": 0.2,
-      "maximum": 5
-    },
     "font": {
       "type": "string",
       "description": "Font file for the RED ZONE banner (from LEDMatrix assets/fonts/). Same choices as nfl-draft-ticker.",
@@ -40,13 +33,6 @@
       "type": "boolean",
       "description": "Test only. Forces the RED ZONE banner and live priority on, with no ESPN or device traffic. Turn off after testing.",
       "default": false
-    },
-    "banner_font_size": {
-      "type": "integer",
-      "description": "Font size for the RED ZONE banner. At 8 with PressStart2P, the text is 64 px wide, which fills a 64-pixel matrix.",
-      "default": 8,
-      "minimum": 4,
-      "maximum": 16
     },
     "banner_color": {
       "type": "object",

@@ -11,6 +11,7 @@ LEDMatrix's own requirements must be installed for that to import:
 """
 
 import logging
+from PIL import Image
 import os
 import sys
 import types
@@ -182,31 +183,23 @@ check("outside red zone: frame is blank and updated", is_blank(fd.image) and fd.
 check("frame matches the matrix size (64x32)", fd.image.size == (64, 32))
 
 p5._tracker.in_red_zone = True
-on_seen = off_seen = red_seen = False
-fake_clock = {"t": 100.0}
-manager.time.monotonic = lambda: fake_clock["t"]
-for step in range(40):
-    fake_clock["t"] = 100.0 + step * 0.1  # 4 seconds of frames at 0.1 s each, period 1.0 s
+seq = []
+for _ in range(6):
     p5.display()
-    if has_red(fd.image):
-        on_seen = True
-        red_seen = True
-    else:
-        off_seen = True
-check("in red zone: RED ZONE blinks on and off", on_seen and off_seen)
-check("in red zone: lit frames use the banner colour", red_seen)
+    seq.append(has_red(fd.image))
+check('in red zone: banner flashes once per refresh', seq == [True, False, True, False, True, False])
 
 p5._load_banner_style({"banner_color": {"r": 0, "g": 255, "b": 0}})
 p5._tracker.in_red_zone = True
-fake_clock["t"] = 100.0  # phase 0, inside the on half
-p5.display()
-check("banner colour from config is used", any(px[1] > 0 and px[0] == 0 and px[2] == 0 for px in fd.image.getdata()))
+g_img = Image.new("RGB", (64, 32), (0, 0, 0))
+p5._draw_banner(g_img, 64, 32)
+check("banner colour from config is used", any(px[1] > 0 and px[0] == 0 and px[2] == 0 for px in g_img.getdata()))
 
 # 10. Device config payload carries only device keys, in the same names as the firmware
-p6 = make({"led_count": 160, "red_pixels_start": 5, "servo_enabled": False, "device_host": "10.0.0.5", "blink_period_seconds": 1.0, "live_priority": True})
+p6 = make({"led_count": 160, "red_pixels_start": 5, "servo_enabled": False, "device_host": "10.0.0.5", "live_priority": True})
 payload = p6._device_payload()
 check("payload has led_count and servo_enabled", payload.get("led_count") == 160 and payload.get("servo_enabled") is False)
-check("payload excludes Pi-only keys", "blink_period_seconds" not in payload and "live_priority" not in payload and "device_host" not in payload)
+check("payload excludes Pi-only keys", "live_priority" not in payload and "device_host" not in payload)
 
 
 # 11. Effects: real HTTP paths, 409 handling, offline handling
@@ -290,7 +283,6 @@ p8 = make({"simulate_red_zone": True})
 check("simulate_red_zone: live content on without a red zone", p8.has_live_content() is True and p8._tracker.in_red_zone is False)
 fd8 = FakeDisplay()
 p8.display_manager = fd8
-fake_clock["t"] = 100.0
 p8.display()
 check("simulate_red_zone: banner drawn", has_red(fd8.image))
 p9 = make()

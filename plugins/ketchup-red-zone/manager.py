@@ -95,7 +95,7 @@ class KetchupRedZonePlugin(BasePlugin):
             logger=self.logger,
         )
 
-        self._blink_period = max(0.2, float(config.get("blink_period_seconds", 1.0)))
+        self._banner_on = False  # first active refresh turns it on
         self._load_banner_style(config)
         self._device_config_synced = False
         self._next_config_push = 0.0
@@ -146,22 +146,73 @@ class KetchupRedZonePlugin(BasePlugin):
 
         img = Image.new("RGB", (width, height), (0, 0, 0))
         if self._banner_active():
-            phase = time.monotonic() % self._blink_period
-            if phase < self._blink_period / 2:
-                draw = ImageDraw.Draw(img)
-                left, top, right, bottom = draw.textbbox((0, 0), RED_ZONE_TEXT, font=self._banner_font)
-                x = (width - (right - left)) // 2 - left
-                y = (height - (bottom - top)) // 2 - top
-                draw.text((x, y), RED_ZONE_TEXT, font=self._banner_font, fill=self._banner_color)
+            # Toggle once per refresh. The display loop refreshes about once a second, so this
+            # flashes at about a two-second cycle. A time-based blink can land on the same phase every refresh.
+            self._banner_on = not self._banner_on
+            if self._banner_on:
+                self._draw_banner(img, width, height)
+        else:
+            self._banner_on = False
         dm.image = img
         dm.update_display()
 
+    def _draw_banner(self, img: Image.Image, width: int, height: int) -> None:
+        """Draw RED ZONE as large as the matrix allows, on one line or two, with a bold outline."""
+        layout = self._best_banner_layout(width, height)
+        draw = ImageDraw.Draw(img)
+        lines, font, stroke = layout["lines"], layout["font"], layout["stroke"]
+        line_h = layout["line_h"]
+        total_h = line_h * len(lines) + layout["gap"] * (len(lines) - 1)
+        y = (height - total_h) // 2
+        for text in lines:
+            left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
+            x = (width - (right - left)) // 2 - left
+            draw.text((x, y - top), text, font=font, fill=self._banner_color,
+                      stroke_width=stroke, stroke_fill=self._banner_color)
+            y += line_h + layout["gap"]
+
+    def _best_banner_layout(self, width: int, height: int) -> Dict[str, Any]:
+        """Largest font size for one line or two lines of RED ZONE that fits the matrix."""
+        candidates = [(["RED ZONE"], 0.94), (["RED", "ZONE"], 0.94)]
+        best: Optional[Dict[str, Any]] = None
+        for lines, fill_w in candidates:
+            size = 1
+            fit = None
+            while size <= height:
+                font = self._banner_font_at(size)
+                stroke = max(2, size // 6)  # heavy outline for a bold look
+                widths, heights = [], []
+                for text in lines:
+                    l, t, r, b = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox(
+                        (0, 0), text, font=font, stroke_width=stroke)
+                    widths.append(r - l)
+                    heights.append(b - t)
+                gap = max(1, size // 6) if len(lines) > 1 else 0
+                line_h = max(heights)
+                total_h = line_h * len(lines) + gap * (len(lines) - 1)
+                if max(widths) <= width * fill_w and total_h <= height * 0.92:
+                    fit = {"lines": lines, "font": font, "stroke": stroke,
+                           "line_h": line_h, "gap": gap, "size": size}
+                    size += 1
+                else:
+                    break
+            if fit and (best is None or fit["size"] > best["size"]):
+                best = fit
+        if best is None:
+            font = self._banner_font_at(6)
+            best = {"lines": ["RED ZONE"], "font": font, "stroke": 1, "line_h": 6, "gap": 0, "size": 6}
+        return best
+
+    def _banner_font_at(self, size: int) -> ImageFont.ImageFont:
+        """Font at a given size, cached. Uses the configured font file."""
+        if size not in self._font_cache:
+            self._font_cache[size] = self._load_font(self._banner_font_name, size)
+        return self._font_cache[size]
+
     def _load_banner_style(self, config: Dict[str, Any]) -> None:
-        """Font and colour for the banner. Same font settings as nfl-draft-ticker."""
-        self._banner_font = self._load_font(
-            config.get("font", "PressStart2P-Regular.ttf"),
-            int(config.get("banner_font_size", 8)),
-        )
+        """Font and colour for the banner. The size is set from the matrix, so only the font file and colour are read here."""
+        self._banner_font_name = config.get("font", "PressStart2P-Regular.ttf")
+        self._font_cache = {}
         colour = config.get("banner_color", {"r": 255, "g": 0, "b": 0})
         self._banner_color = (colour.get("r", 255), colour.get("g", 0), colour.get("b", 0))
 
@@ -178,7 +229,6 @@ class KetchupRedZonePlugin(BasePlugin):
 
     def on_config_change(self, new_config: Dict[str, Any]) -> None:
         super().on_config_change(new_config)
-        self._blink_period = max(0.2, float(new_config.get("blink_period_seconds", 1.0)))
         self._load_banner_style(new_config)
         self._device_config_synced = False
         self._next_config_push = 0.0

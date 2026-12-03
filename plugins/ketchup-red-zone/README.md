@@ -65,7 +65,7 @@ GPIO23 is the LED data pin, and GPIO25 is the servo signal.
 
 See `config_schema.json`. The main settings:
 
-- **Display:** `live_priority`, `blink_period_seconds`, `display_duration`. The banner uses the same font list and sizing as nfl-draft-ticker: `font` (from LEDMatrix's `assets/fonts`), `banner_font_size` (8 by default, which fits 64 px), and `banner_color` (red by default).
+- **Display:** `live_priority`, `display_duration`, `font` (from LEDMatrix's `assets/fonts`), and `banner_color` (red by default). The banner size comes from the matrix: it fills the full width and height of all chained panels, and splits into two lines when that gives a larger size. It flashes once per display refresh, about two seconds per cycle.
 - **Device:** `device_host`, `device_port`.
 - **Lights:** `led_count`, `red_pixels_start`/`red_pixels_end`, `white_pixels_start`/`white_pixels_end` (white is meant for pixels behind the cap), `max_brightness`, `white_brightness`, `idle_lights` (off or dim), `idle_brightness`.
 - **Servo:** `servo_enabled`, `servo_upright_deg`, `servo_pour_deg` (about 120° of bottle travel), `servo_min_deg`, `servo_max_deg`, `pour_move_seconds` and `return_move_seconds` (default 5.5 s each, so the bottle moves slowly and returns at the same pace), `lights_off_seconds` (lights go off before the return starts), `pour_hold_seconds` (default 120 s, 2 minutes): how long the bottle stays in the pour position before it returns to zero.
