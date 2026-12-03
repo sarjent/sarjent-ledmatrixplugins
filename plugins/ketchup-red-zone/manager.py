@@ -15,13 +15,14 @@ The polling runs on its own thread, so the display loop is never blocked.
 """
 
 import json
+import math
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 from src.plugin_system.base_plugin import BasePlugin
 
@@ -96,7 +97,7 @@ class KetchupRedZonePlugin(BasePlugin):
             logger=self.logger,
         )
 
-        self._banner_on = False  # first active refresh turns it on
+        self._banner_on = True
         self._load_banner_style(config)
         self._panel_wh = self._read_panel_size()
         self._device_config_synced = False
@@ -141,7 +142,7 @@ class KetchupRedZonePlugin(BasePlugin):
         dm = self.display_manager
         if dm is None:
             return
-        # Size the frame from LEDMatrix's panel layout (all chained panels), else from the live matrix.
+        # Size from LEDMatrix's panel layout (all chained panels), else from the live matrix.
         if self._panel_wh:
             width, height = self._panel_wh
         else:
@@ -149,79 +150,131 @@ class KetchupRedZonePlugin(BasePlugin):
             width = matrix.width if matrix else dm.width
             height = matrix.height if matrix else dm.height
 
+        # Build the whole frame off-screen, then hand it over in one step. LEDMatrix copies it to its
+        # off-screen canvas and swaps on vsync, so the panel never shows a cleared or half-drawn frame.
         img = Image.new("RGB", (width, height), (0, 0, 0))
         if self._banner_active():
-            # Toggle once per refresh. The display loop refreshes about once a second, so this
-            # flashes at about a two-second cycle. A time-based blink can land on the same phase every refresh.
-            self._banner_on = not self._banner_on
-            if self._banner_on:
+            if self._banner_visible(time.monotonic()):
                 self._draw_banner(img, width, height)
         else:
-            self._banner_on = False
+            self._blink_last = None  # next red zone starts with the banner on
         dm.image = img
         dm.update_display()
 
-    def _draw_banner(self, img: Image.Image, width: int, height: int) -> None:
-        """Draw RED ZONE as large as the matrix allows, on one line or two, with a gap between letters."""
-        layout = self._best_banner_layout(width, height)
-        draw = ImageDraw.Draw(img)
-        font, stroke, gap_x = layout["font"], layout["stroke"], layout["letter_gap"]
-        line_h, gap_y = layout["line_h"], layout["gap"]
-        total_h = line_h * len(layout["lines"]) + gap_y * (len(layout["lines"]) - 1)
-        y = (height - total_h) // 2
-        for text in layout["lines"]:
-            line_w = self._line_width(text, font, stroke, gap_x)
-            x = (width - line_w) // 2
-            for ch in text:
-                if ch != " ":
-                    _, top, _, _ = draw.textbbox((0, 0), ch, font=font, stroke_width=stroke)
-                    draw.text((x, y - top), ch, font=font, fill=self._banner_color,
-                              stroke_width=stroke, stroke_fill=self._banner_color)
-                x += font.getlength(ch) + gap_x
-            y += line_h + gap_y
+    def _banner_visible(self, now: float) -> bool:
+        """Slow flash by design: on for blink_seconds, then off for blink_seconds.
+        With banner_blink off, the banner stays on for the whole red zone."""
+        if not self._blink_enabled:
+            return True
+        if self._blink_last is None:
+            self._blink_last, self._banner_on = now, True
+        elif now - self._blink_last >= self._blink_seconds - 0.05:  # small allowance for refresh jitter
+            self._blink_last, self._banner_on = now, not self._banner_on
+        return self._banner_on
 
-    def _line_width(self, text: str, font, stroke: int, gap_x: int) -> int:
-        """Width of a line: each letter's advance, a gap between letters, and the outline on both ends."""
-        advances = sum(font.getlength(ch) for ch in text)
-        return int(advances + gap_x * (len(text) - 1) + 2 * stroke)
+    # ── Banner drawing ───────────────────────────────────────────────────────
+    # Letters are drawn as solid block shapes at the full height available, not a small font scaled up.
+    # Every straight stroke is the same width, diagonals are widened so they look the same weight, and
+    # PIL draws hard pixels, so there is no anti-aliasing.
 
-    def _best_banner_layout(self, width: int, height: int) -> Dict[str, Any]:
-        """Largest font size for one line or two lines of RED ZONE that fits the matrix."""
-        candidates = [(["RED ZONE"], 0.92), (["RED", "ZONE"], 0.92)]
-        best: Optional[Dict[str, Any]] = None
-        for lines, fill_w in candidates:
-            size = 8  # multiples of 8 keep the pixel font crisp
-            fit = None
-            while size <= height:
-                font = self._banner_font_at(size)
-                stroke = 0  # no outline: the pixel font reads cleaner and letters stay distinct
-                gap_x = max(2, size // 4)  # space between letters so they read as separate
-                line_h = max(
-                    ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=font, stroke_width=stroke)[3]
-                    - ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=font, stroke_width=stroke)[1]
-                    for text in lines)
-                gap_y = max(1, size // 6) if len(lines) > 1 else 0
-                total_h = line_h * len(lines) + gap_y * (len(lines) - 1)
-                widths = [self._line_width(text, font, stroke, gap_x) for text in lines]
-                if max(widths) <= width * fill_w and total_h <= height * 0.86:
-                    fit = {"lines": lines, "font": font, "stroke": stroke, "letter_gap": gap_x,
-                           "line_h": line_h, "gap": gap_y, "size": size}
-                    size += 8
-                else:
-                    break
-            if fit and (best is None or fit["size"] > best["size"]):
-                best = fit
-        if best is None:
-            font = self._banner_font_at(6)
-            best = {"lines": ["RED ZONE"], "font": font, "stroke": 0, "letter_gap": 2,
-                    "line_h": 6, "gap": 0, "size": 6}
+    def _banner_metrics(self, h: int) -> Dict[str, int]:
+        w = max(5, round(h * 0.62))        # letter width
+        s = 4 if h >= 24 else 3            # stroke width in pixels
+        s = min(s, max(1, w // 4))
+        return {"h": h, "w": w, "s": s, "gap": max(2, round(h * 0.12)), "space": max(3, round(w * 0.6))}
+
+    @staticmethod
+    def _line_width(text: str, m: Dict[str, int]) -> int:
+        total = 0
+        for i, ch in enumerate(text):
+            total += m["space"] if ch == " " else m["w"]
+            if i < len(text) - 1:
+                total += m["gap"]
+        return total
+
+    def _banner_layout(self, width: int, height: int) -> Optional[Dict[str, Any]]:
+        """Tallest letters that fit, as one line (RED ZONE) or two (RED / ZONE)."""
+        margin_x = max(2, round(width * 0.02))
+        margin_y = max(1, round(height * 0.06))
+        best = None
+        for lines in (["RED ZONE"], ["RED", "ZONE"]):
+            line_gap = max(2, round(height * 0.08)) if len(lines) > 1 else 0
+            h = (height - 2 * margin_y - line_gap * (len(lines) - 1)) // len(lines)
+            while h >= 7 and max(self._line_width(t, self._banner_metrics(h)) for t in lines) > width - 2 * margin_x:
+                h -= 1
+            if h >= 7 and (best is None or h > best["m"]["h"]):
+                best = {"lines": lines, "m": self._banner_metrics(h), "line_gap": line_gap}
         return best
 
-    def _banner_font_at(self, size: int) -> ImageFont.ImageFont:
-        """Font at a given size, cached. Uses the configured font file."""
-        if size not in self._font_cache:
-            self._font_cache[size] = self._load_font(self._banner_font_name, size)
-        return self._font_cache[size]
+    def _draw_banner(self, img: Image.Image, width: int, height: int) -> None:
+        layout = self._banner_layout(width, height)
+        if layout is None:
+            return
+        draw = ImageDraw.Draw(img)
+        m, lines = layout["m"], layout["lines"]
+        block_h = m["h"] * len(lines) + layout["line_gap"] * (len(lines) - 1)
+        y = (height - block_h) // 2
+        for text in lines:
+            x = (width - self._line_width(text, m)) // 2  # measured width, centred on the full panel
+            for i, ch in enumerate(text):
+                if ch == " ":
+                    x += m["space"]
+                else:
+                    self._draw_glyph(draw, ch, x, y, m["w"], m["h"], m["s"])
+                    x += m["w"]
+                if i < len(text) - 1:
+                    x += m["gap"]
+            y += m["h"] + layout["line_gap"]
+
+    def _draw_glyph(self, draw: ImageDraw.ImageDraw, ch: str, x0: int, y0: int, w: int, h: int, s: int) -> None:
+        """One block letter in the box (x0, y0, w, h) with stroke s. Corners are notched for a rounded look."""
+        c = self._banner_color
+
+        def bar(x: int, y: int, bw: int, bh: int) -> None:
+            if bw > 0 and bh > 0:
+                draw.rectangle([x, y, x + bw - 1, y + bh - 1], fill=c)
+
+        def thick(dx: float, dy: float) -> int:
+            # Horizontal width a diagonal needs so its perpendicular thickness matches s.
+            return max(s, round(s * math.sqrt(1 + (dx / max(1.0, dy)) ** 2)))
+
+        def diag(xa: int, ya: int, xb: int, yb: int, t: int) -> None:
+            draw.polygon([(xa, ya), (xa + t - 1, ya), (xb + t - 1, yb), (xb, yb)], fill=c)
+
+        mid = y0 + (h - s) // 2
+        if ch == "E":
+            bar(x0, y0, s, h)
+            bar(x0, y0, w, s)
+            bar(x0, mid, w - s, s)
+            bar(x0, y0 + h - s, w, s)
+        elif ch == "R":
+            bar(x0, y0, s, h)
+            bar(x0, y0, w - s, s)
+            bar(x0 + w - s, y0 + s, s, mid - y0 - s)
+            bar(x0, mid, w - s, s)
+            xa, ya, yb = x0 + (w - s) // 2, mid + s, y0 + h - 1
+            t = thick((x0 + w - s) - xa, yb - ya)
+            diag(xa, ya, x0 + w - t, yb, t)
+        elif ch == "D":
+            bar(x0, y0, s, h)
+            bar(x0, y0, w - s, s)
+            bar(x0, y0 + h - s, w - s, s)
+            bar(x0 + w - s, y0 + s, s, h - 2 * s)
+        elif ch == "O":
+            bar(x0 + s, y0, w - 2 * s, s)
+            bar(x0 + s, y0 + h - s, w - 2 * s, s)
+            bar(x0, y0 + s, s, h - 2 * s)
+            bar(x0 + w - s, y0 + s, s, h - 2 * s)
+        elif ch == "Z":
+            bar(x0, y0, w, s)
+            bar(x0, y0 + h - s, w, s)
+            t = thick(w - s, h - 1)
+            diag(x0 + w - t, y0, x0, y0 + h - 1, t)
+        elif ch == "N":
+            bar(x0, y0, s, h)
+            bar(x0 + w - s, y0, s, h)
+            t = thick(w - s, h - 1)
+            diag(x0, y0, x0 + w - t, y0 + h - 1, t)  # runs corner to corner, so it joins both uprights
 
     def _read_panel_size(self) -> Optional[tuple]:
         """Total (width, height) of all panels, from LEDMatrix's config.json display.hardware section.
@@ -241,22 +294,12 @@ class KetchupRedZonePlugin(BasePlugin):
             return None
 
     def _load_banner_style(self, config: Dict[str, Any]) -> None:
-        """Font and colour for the banner. The size is set from the matrix, so only the font file and colour are read here."""
-        self._banner_font_name = config.get("font", "PressStart2P-Regular.ttf")
-        self._font_cache = {}
+        """Banner colour and flash settings. The letter size comes from the panel layout."""
         colour = config.get("banner_color", {"r": 255, "g": 0, "b": 0})
         self._banner_color = (colour.get("r", 255), colour.get("g", 0), colour.get("b", 0))
-
-    def _load_font(self, font_name: str, size: int) -> ImageFont.ImageFont:
-        """Load a font from LEDMatrix's assets/fonts, falling back to PIL's default."""
-        try:
-            font_path = Path("assets/fonts") / font_name
-            if font_path.exists():
-                return ImageFont.truetype(str(font_path), size)
-            self.logger.warning("Ketchup red zone: font %s not found, using default", font_name)
-        except Exception as e:
-            self.logger.warning("Ketchup red zone: could not load font %s at %d: %s", font_name, size, e)
-        return ImageFont.load_default()
+        self._blink_enabled = bool(config.get("banner_blink", True))
+        self._blink_seconds = max(0.5, float(config.get("blink_seconds", 1.0)))
+        self._blink_last = None
 
     def on_config_change(self, new_config: Dict[str, Any]) -> None:
         super().on_config_change(new_config)

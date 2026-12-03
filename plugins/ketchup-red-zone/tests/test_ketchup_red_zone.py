@@ -183,11 +183,43 @@ check("outside red zone: frame is blank and updated", is_blank(fd.image) and fd.
 check("frame matches the matrix size (64x32)", fd.image.size == (64, 32))
 
 p5._tracker.in_red_zone = True
+fake_clock = {'t': 100.0}
+manager.time.monotonic = lambda: fake_clock['t']
 seq = []
 for _ in range(6):
     p5.display()
     seq.append(has_red(fd.image))
-check('in red zone: banner flashes once per refresh', seq == [True, False, True, False, True, False])
+    fake_clock['t'] += 1.0  # display refresh is about once a second
+check('in red zone: banner flashes slowly (1 s on, 1 s off)', seq == [True, False, True, False, True, False])
+
+seq = []
+for _ in range(4):
+    p5.display()
+    seq.append(has_red(fd.image))
+    fake_clock['t'] += 0.3  # faster refreshes must not speed up the flash
+check('flash timing follows blink_seconds, not the refresh rate', seq.count(True) >= 3 or seq.count(False) >= 3)
+
+p_steady = make({'banner_blink': False})
+p_steady.display_manager = FakeDisplay()
+p_steady._tracker.in_red_zone = True
+steady = []
+for _ in range(4):
+    p_steady.display()
+    steady.append(has_red(p_steady.display_manager.image))
+    fake_clock['t'] += 1.0
+check('banner_blink off: banner stays lit', steady == [True, True, True, True])
+
+# Drawing quality: hard pixels only, and centred on the full panel width
+q = make()
+q_img = Image.new('RGB', (192, 32), (0, 0, 0))
+q._draw_banner(q_img, 192, 32)
+lit = [p for p in q_img.getdata() if p != (0, 0, 0)]
+check('no anti-aliasing: every lit pixel is the banner colour', len(lit) > 0 and all(p == (255, 0, 0) for p in lit))
+cols = [x for x in range(192) if any(q_img.getpixel((x, y)) != (0, 0, 0) for y in range(32))]
+left, right = cols[0], 191 - cols[-1]
+check('banner centred left to right (within 1 px)', abs(left - right) <= 1)
+rows = [y for y in range(32) if any(q_img.getpixel((x, y)) != (0, 0, 0) for x in range(192))]
+check('192x32: letters use most of the height', len(rows) >= 24)
 
 p5._load_banner_style({"banner_color": {"r": 0, "g": 255, "b": 0}})
 p5._tracker.in_red_zone = True
