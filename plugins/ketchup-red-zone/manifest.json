@@ -38,5 +38,21 @@
       "url": "http://<device-host>/pour"
     }
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "icon": "fas fa-fire",
+  "config_schema": "config_schema.json",
+  "requirements_file": "requirements.txt",
+  "homepage": "https://github.com/sarjent/sarjent-ledmatrixplugins",
+  "min_ledmatrix_version": "2.0.0",
+  "max_ledmatrix_version": "3.0.0",
+  "compatible_versions": [
+    ">=2.0.0"
+  ],
+  "versions": [
+    {
+      "version": "1.0.0",
+      "ledmatrix_min": "2.0.0",
+      "released": "2026-12-03"
+    }
+  ]
 }
