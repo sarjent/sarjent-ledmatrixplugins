@@ -162,19 +162,28 @@ class KetchupRedZonePlugin(BasePlugin):
         dm.update_display()
 
     def _draw_banner(self, img: Image.Image, width: int, height: int) -> None:
-        """Draw RED ZONE as large as the matrix allows, on one line or two, with a bold outline."""
+        """Draw RED ZONE as large as the matrix allows, on one line or two, with a gap between letters."""
         layout = self._best_banner_layout(width, height)
         draw = ImageDraw.Draw(img)
-        lines, font, stroke = layout["lines"], layout["font"], layout["stroke"]
-        line_h = layout["line_h"]
-        total_h = line_h * len(lines) + layout["gap"] * (len(lines) - 1)
+        font, stroke, gap_x = layout["font"], layout["stroke"], layout["letter_gap"]
+        line_h, gap_y = layout["line_h"], layout["gap"]
+        total_h = line_h * len(layout["lines"]) + gap_y * (len(layout["lines"]) - 1)
         y = (height - total_h) // 2
-        for text in lines:
-            left, top, right, bottom = draw.textbbox((0, 0), text, font=font, stroke_width=stroke)
-            x = (width - (right - left)) // 2 - left
-            draw.text((x, y - top), text, font=font, fill=self._banner_color,
-                      stroke_width=stroke, stroke_fill=self._banner_color)
-            y += line_h + layout["gap"]
+        for text in layout["lines"]:
+            line_w = self._line_width(text, font, stroke, gap_x)
+            x = (width - line_w) // 2
+            for ch in text:
+                if ch != " ":
+                    _, top, _, _ = draw.textbbox((0, 0), ch, font=font, stroke_width=stroke)
+                    draw.text((x, y - top), ch, font=font, fill=self._banner_color,
+                              stroke_width=stroke, stroke_fill=self._banner_color)
+                x += font.getlength(ch) + gap_x
+            y += line_h + gap_y
+
+    def _line_width(self, text: str, font, stroke: int, gap_x: int) -> int:
+        """Width of a line: each letter's advance, a gap between letters, and the outline on both ends."""
+        advances = sum(font.getlength(ch) for ch in text)
+        return int(advances + gap_x * (len(text) - 1) + 2 * stroke)
 
     def _best_banner_layout(self, width: int, height: int) -> Dict[str, Any]:
         """Largest font size for one line or two lines of RED ZONE that fits the matrix."""
@@ -185,19 +194,18 @@ class KetchupRedZonePlugin(BasePlugin):
             fit = None
             while size <= height:
                 font = self._banner_font_at(size)
-                stroke = max(2, size // 6)  # heavy outline for a bold look
-                widths, heights = [], []
-                for text in lines:
-                    l, t, r, b = ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox(
-                        (0, 0), text, font=font, stroke_width=stroke)
-                    widths.append(r - l)
-                    heights.append(b - t)
-                gap = max(1, size // 6) if len(lines) > 1 else 0
-                line_h = max(heights)
-                total_h = line_h * len(lines) + gap * (len(lines) - 1)
+                stroke = max(1, size // 10)
+                gap_x = max(2, size // 4)  # space between letters so they read as separate
+                line_h = max(
+                    ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=font, stroke_width=stroke)[3]
+                    - ImageDraw.Draw(Image.new("RGB", (1, 1))).textbbox((0, 0), text, font=font, stroke_width=stroke)[1]
+                    for text in lines)
+                gap_y = max(1, size // 6) if len(lines) > 1 else 0
+                total_h = line_h * len(lines) + gap_y * (len(lines) - 1)
+                widths = [self._line_width(text, font, stroke, gap_x) for text in lines]
                 if max(widths) <= width * fill_w and total_h <= height * 0.86:
-                    fit = {"lines": lines, "font": font, "stroke": stroke,
-                           "line_h": line_h, "gap": gap, "size": size}
+                    fit = {"lines": lines, "font": font, "stroke": stroke, "letter_gap": gap_x,
+                           "line_h": line_h, "gap": gap_y, "size": size}
                     size += 1
                 else:
                     break
@@ -205,7 +213,8 @@ class KetchupRedZonePlugin(BasePlugin):
                 best = fit
         if best is None:
             font = self._banner_font_at(6)
-            best = {"lines": ["RED ZONE"], "font": font, "stroke": 1, "line_h": 6, "gap": 0, "size": 6}
+            best = {"lines": ["RED ZONE"], "font": font, "stroke": 1, "letter_gap": 2,
+                    "line_h": 6, "gap": 0, "size": 6}
         return best
 
     def _banner_font_at(self, size: int) -> ImageFont.ImageFont:
