@@ -1,4 +1,4 @@
-# Heinz Red Zone
+# Ketchup Red Zone
 
 When the Pittsburgh Steelers enter the red zone with the ball, the LEDMatrix shows a blinking **RED ZONE** banner (interrupting the Vegas ticker), the strip lights up, and the bottle pours. The bottle stays in the pour position for `pour_hold_seconds` (2 minutes by default), then returns to zero. The lights and banner stay on through the return. When the drive leaves the red zone or the game ends, the lights turn off and the banner stops. The bottle is already at zero, so it doesn't move. The Vegas ticker resumes where it was.
 
@@ -16,7 +16,7 @@ A red zone exit also happens on turnovers and missed field goals, so the bottle 
 
 ### LEDMatrix display
 
-- The plugin's `has_live_content()` is true for the whole red zone stretch. The display controller uses this to switch to the plugin's `heinz_red_zone` mode and pauses Vegas. Vegas resumes when the plugin goes quiet.
+- The plugin's `has_live_content()` is true for the whole red zone stretch. The display controller uses this to switch to the plugin's `ketchup_red_zone` mode and pauses Vegas. Vegas resumes when the plugin goes quiet.
 - **RED ZONE** blinks in red at the **Blink Period** rate (default 1 second per cycle).
 - Outside a red zone, the plugin's rotation slot is short (0.1 s) so it doesn't take screen time.
 

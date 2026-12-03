@@ -1,13 +1,13 @@
 """
-Offline checks for the Heinz Red Zone plugin. No network, no hardware.
+Offline checks for the Ketchup Red Zone plugin. No network, no hardware.
 
 Run from anywhere:
-    python plugins/heinz-red-zone/tests/test_heinz_red_zone.py
+    python plugins/ketchup-red-zone/tests/test_ketchup_red_zone.py
 
 If LEDMatrix is checked out next to this repo, set LEDMATRIX_SRC to the LEDMatrix root
 (the folder that contains src/) to run the plugin against LEDMatrix's real BasePlugin.
 LEDMatrix's own requirements must be installed for that to import:
-    LEDMATRIX_SRC=C:\\path\\to\\LEDMatrix python plugins/heinz-red-zone/tests/test_heinz_red_zone.py
+    LEDMATRIX_SRC=C:\\path\\to\\LEDMatrix python plugins/ketchup-red-zone/tests/test_ketchup_red_zone.py
 """
 
 import logging
@@ -62,7 +62,7 @@ def event(eid, state, poss=None, rz=False, date="2026-11-29T18:00Z", steelers=Tr
 def make(extra=None):
     cfg = {"device_host": "", "enabled": True}
     cfg.update(extra or {})
-    return manager.HeinzRedZonePlugin("heinz-red-zone", cfg, None, None, None)
+    return manager.KetchupRedZonePlugin("ketchup-red-zone", cfg, None, None, None)
 
 
 class FakeDisplay:
@@ -162,7 +162,7 @@ check("final fires exit + game_end and clears live id", fired[-2:] == ["redzone_
 check("has_live_content false after final", p4.has_live_content() is False)
 
 # 8. Live priority wiring
-check("live modes point at the plugin's display mode", p4.get_live_modes() == ["heinz_red_zone"])
+check("live modes point at the plugin's display mode", p4.get_live_modes() == ["ketchup_red_zone"])
 
 # 9. Display: blinks RED ZONE only while in the red zone, and always updates
 def is_blank(img):

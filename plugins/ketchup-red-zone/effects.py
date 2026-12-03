@@ -1,5 +1,5 @@
 """
-Device commands for the Heinz bottle (ESP32 running device-arduino/heinz_device).
+Device commands for the Ketchup bottle (ESP32 running device-arduino/ketchup_device).
 
 The plugin decides when to act. The device owns the LED pattern, servo timing,
 travel limits, and return to upright.
@@ -53,14 +53,14 @@ class Effects:
             return
         try:
             self._request("POST", path, body=b"")
-            self.logger.info("Heinz red zone: %s sent to device (%s)", event, path)
+            self.logger.info("Ketchup red zone: %s sent to device (%s)", event, path)
         except urllib.error.HTTPError as e:
             if e.code == 409:
-                self.logger.warning("Heinz red zone: %s dropped, device is busy", event)
+                self.logger.warning("Ketchup red zone: %s dropped, device is busy", event)
             else:
-                self.logger.warning("Heinz red zone: %s failed at %s: HTTP %s", event, path, e.code)
+                self.logger.warning("Ketchup red zone: %s failed at %s: HTTP %s", event, path, e.code)
         except Exception as e:
-            self.logger.warning("Heinz red zone: %s failed at %s: %s", event, path, e)
+            self.logger.warning("Ketchup red zone: %s failed at %s: %s", event, path, e)
 
     def send_config(self, payload: Dict[str, Any]) -> bool:
         """Push settings to the device. Returns False if the device is unreachable or busy."""
@@ -68,14 +68,14 @@ class Effects:
             self._request("POST", "/config", body=json.dumps(payload).encode(), timeout=CONFIG_TIMEOUT)
             return True
         except urllib.error.HTTPError as e:
-            self.logger.warning("Heinz red zone: config rejected by device: HTTP %s (busy?)", e.code)
+            self.logger.warning("Ketchup red zone: config rejected by device: HTTP %s (busy?)", e.code)
         except Exception as e:
-            self.logger.warning("Heinz red zone: config push failed: %s", e)
+            self.logger.warning("Ketchup red zone: config push failed: %s", e)
         return False
 
     def get_status(self) -> Optional[Dict[str, Any]]:
         try:
             return self._request("GET", "/status")
         except Exception as e:
-            self.logger.debug("Heinz red zone: status check failed: %s", e)
+            self.logger.debug("Ketchup red zone: status check failed: %s", e)
             return None

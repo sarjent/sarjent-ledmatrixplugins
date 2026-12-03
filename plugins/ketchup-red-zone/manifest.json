@@ -1,11 +1,11 @@
 {
-  "id": "heinz-red-zone",
-  "name": "Heinz Red Zone",
+  "id": "ketchup-red-zone",
+  "name": "Ketchup Red Zone",
   "version": "1.0.0",
   "author": "sarjent",
   "description": "Runs a servo and a red LED pour animation from one ESP32 when the Pittsburgh Steelers enter the red zone with the ball. Polls ESPN only while a Steelers game is live.",
   "entry_point": "manager.py",
-  "class_name": "HeinzRedZonePlugin",
+  "class_name": "KetchupRedZonePlugin",
   "category": "sports",
   "tags": [
     "nfl",
@@ -17,7 +17,7 @@
     "espn"
   ],
   "display_modes": [
-    "heinz_red_zone"
+    "ketchup_red_zone"
   ],
   "update_interval": 300,
   "default_duration": 0,
@@ -32,9 +32,9 @@
       "url": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
     },
     {
-      "name": "Heinz device",
+      "name": "Ketchup device",
       "required": true,
-      "description": "ESP32 running device-arduino/heinz_device (Arduino firmware) on the same local network",
+      "description": "ESP32 running device-arduino/ketchup_device (Arduino firmware) on the same local network",
       "url": "http://<device-host>/pour"
     }
   ],

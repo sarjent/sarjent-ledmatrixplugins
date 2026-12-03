@@ -1,7 +1,7 @@
 /*
-  Heinz Red Zone device firmware (ESP32, Arduino IDE).
+  Ketchup Red Zone device firmware (ESP32, Arduino IDE).
 
-  Runs the LED strip and the servo for the Heinz bottle. The Pi's plugin sends
+  Runs the LED strip and the servo for the Ketchup bottle. The Pi's plugin sends
   commands over HTTP. The device owns the LED pattern, servo timing, travel
   limits, and the return to upright.
 
@@ -37,7 +37,7 @@
 const int LED_PIN = 23;      // WS2812B data (through the 3.3V->5V level shifter)
 const int SERVO_PIN = 25;    // Servo signal (contract 0.6.1). Yellow lead.
 const int MAX_LEDS = 600;
-const char* MDNS_HOSTNAME = "heinz-device";  // also the OTA port name
+const char* MDNS_HOSTNAME = "ketchup-device";  // also the OTA port name
 
 // ── Settings (defaults; overridden by POST /config, saved in flash) ──────────
 struct Settings {
@@ -375,7 +375,7 @@ void handleTestServo() {
 }
 
 // ── Setup and loop ───────────────────────────────────────────────────────────
-// Prints the connection details and starts the mDNS name (heinz-device.local).
+// Prints the connection details and starts the mDNS name (ketchup-device.local).
 void onWifiUp() {
   Serial.printf("WiFi connected to %s, IP %s, signal %d dBm\n",
                 WIFI_SSID, WiFi.localIP().toString().c_str(), WiFi.RSSI());
@@ -407,7 +407,7 @@ void connectWifi() {
 void setup() {
   Serial.begin(115200);
 
-  prefs.begin("heinz", false);
+  prefs.begin("ketchup", false);
   loadSettings();
 
   strip.updateLength(cfg.ledCount);
@@ -433,11 +433,11 @@ void setup() {
   server.on("/test/leds", HTTP_POST, handleTestLeds);
   server.on("/test/servo", HTTP_POST, handleTestServo);
   server.begin();
-  Serial.println("Heinz device ready");
+  Serial.println("Ketchup device ready");
 }
 
 // ── Over-the-air updates ─────────────────────────────────────────────────────
-// Flash over WiFi from the Arduino IDE (Tools > Port > network port "heinz-device").
+// Flash over WiFi from the Arduino IDE (Tools > Port > network port "ketchup-device").
 // The first flash has to be over USB. Keep a USB cable handy in case an update is interrupted.
 bool otaStarted = false;
 
@@ -454,7 +454,7 @@ void startOta() {
   ArduinoOTA.onError([](ota_error_t error) { Serial.printf("OTA error %u\n", error); });
   ArduinoOTA.begin();
   otaStarted = true;
-  Serial.println("OTA ready as heinz-device");
+  Serial.println("OTA ready as ketchup-device");
 }
 
 unsigned long lastRenderMs = 0;

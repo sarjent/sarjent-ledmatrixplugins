@@ -31,7 +31,7 @@
 #include <ArduinoOTA.h>
 #endif
 
-const char* MDNS_HOSTNAME = "heinz-led-test";
+const char* MDNS_HOSTNAME = "ketchup-led-test";
 const int LED_PIN = 23;            // D23, WS2812B data
 const int LED_COUNT = 160;         // pixels on the strip
 const uint8_t DIM_RED = 40;        // dim red, 0-255

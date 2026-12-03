@@ -1,5 +1,5 @@
 """
-Manual red zone trigger for the Heinz device. No live game needed.
+Manual red zone trigger for the Ketchup device. No live game needed.
 
 Sends the same commands the plugin sends on each event, so you can test the Pi-to-device
 path and the matrix banner without waiting for the Steelers.
@@ -51,7 +51,7 @@ def get(url: str) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("action", choices=["enter", "exit", "end", "status"])
-    parser.add_argument("--device", default="heinz-device.local", help="device host or IP (default: heinz-device.local)")
+    parser.add_argument("--device", default="ketchup-device.local", help="device host or IP (default: ketchup-device.local)")
     parser.add_argument("--port", type=int, default=80)
     parser.add_argument("--dry-run", action="store_true", help="print the URL and send nothing")
     args = parser.parse_args()

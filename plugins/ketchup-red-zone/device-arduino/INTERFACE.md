@@ -1,4 +1,4 @@
-# Heinz Device Interface
+# Ketchup Device Interface
 
 **Version:** 0.7.0 (2026-11-30)
 
@@ -138,7 +138,7 @@ Lights:
 
 ## 7. Change log
 
-- **0.7.0 (2026-11-30):** `/status` adds `wifi_connected`, `ip`, `rssi`, and `hostname`. The device advertises `heinz-device.local` over mDNS. Serial output reports connect, drop, and reconnect attempts.
+- **0.7.0 (2026-11-30):** `/status` adds `wifi_connected`, `ip`, `rssi`, and `hostname`. The device advertises `ketchup-device.local` over mDNS. Serial output reports connect, drop, and reconnect attempts.
 - **0.6.1 (2026-11-30):** servo signal pin changed from GPIO18 to GPIO25, approved by the user. Production firmware `SERVO_PIN` updated to match.
 - **0.6.0 (2026-11-30):** after the hold, the bottle returns to zero but the lights stay on until the red zone exit or game end. New `resting_lit` state. `/reset` from `resting_lit` turns the lights off at once with no servo movement.
 - **0.5.0 (2026-11-30):** the pour holds for `pour_hold_seconds` (default 120 s), then returns to zero. `pour_max_seconds` is removed, since the hold timer now covers a lost reset. A red zone exit or game end turns the lights off at once and returns the bottle only if it's still tilted.
@@ -146,4 +146,4 @@ Lights:
 - **0.3.0 (2026-11-30):** slow servo motion. `servo_speed_deg_per_s` is replaced by `pour_move_seconds` and `return_move_seconds` (5.5 s each), plus `lights_off_seconds` (0.5 s). New `lights_off` state: after a pour or a reset, the lights go off first, then the bottle returns at the same pace.
 - **0.2.1 (2026-11-28):** clarified the bottle angle reference. Rest is 12 o'clock (0°), and the pour goes counter-clockwise to 8 o'clock (120°). The rest angle is not slightly past 0°.
 - **0.2.0 (2026-11-28):** servo confirmed as ZOSKAY 25 kg/0.13 s (DS3218MG removed). Pour target set to 120° bottle travel, with the upright rest position allowed slightly past 0°. Servo pin GPIO18 kept, pending bench test.
-- **0.1.0 (2026-11-28):** first version. Arduino sketch `heinz_device/heinz_device.ino`, plugin `effects.py` and `manager.py`, 160-pixel default.
+- **0.1.0 (2026-11-28):** first version. Arduino sketch `ketchup_device/ketchup_device.ino`, plugin `effects.py` and `manager.py`, 160-pixel default.

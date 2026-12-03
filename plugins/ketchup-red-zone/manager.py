@@ -1,5 +1,5 @@
 """
-Heinz Red Zone Plugin for LEDMatrix
+Ketchup Red Zone Plugin for LEDMatrix
 
 Pours a bottle and runs a red pouring animation on the LED strip when the Pittsburgh Steelers enter the red zone
 with the ball. The team is fixed to PIT.
@@ -66,7 +66,7 @@ DEVICE_CONFIG_KEYS: List[str] = [
 ]
 
 
-class HeinzRedZonePlugin(BasePlugin):
+class KetchupRedZonePlugin(BasePlugin):
 
     def __init__(
         self,
@@ -81,7 +81,7 @@ class HeinzRedZonePlugin(BasePlugin):
         requested_poll = float(config.get("live_poll_seconds", 15))
         if requested_poll < MIN_LIVE_POLL_SECONDS:
             self.logger.warning(
-                "Heinz red zone: live_poll_seconds %s is below %s, using %s",
+                "Ketchup red zone: live_poll_seconds %s is below %s, using %s",
                 requested_poll, MIN_LIVE_POLL_SECONDS, MIN_LIVE_POLL_SECONDS,
             )
         self.live_poll_seconds: float = max(MIN_LIVE_POLL_SECONDS, requested_poll)
@@ -110,11 +110,11 @@ class HeinzRedZonePlugin(BasePlugin):
         if not self.enabled:
             return
         if not config.get("device_host"):
-            self.logger.warning("Heinz red zone: device_host is not set, plugin will stay idle")
+            self.logger.warning("Ketchup red zone: device_host is not set, plugin will stay idle")
             return
-        self._thread = threading.Thread(target=self._run, name="heinz-red-zone", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="ketchup-red-zone", daemon=True)
         self._thread.start()
-        self.logger.info("Heinz red zone: watching PIT, device at %s", config.get("device_host"))
+        self.logger.info("Ketchup red zone: watching PIT, device at %s", config.get("device_host"))
 
     # ── BasePlugin interface ──────────────────────────────────────────────────
 
@@ -131,7 +131,7 @@ class HeinzRedZonePlugin(BasePlugin):
         return self._banner_active()
 
     def get_live_modes(self) -> List[str]:
-        return ["heinz_red_zone"]
+        return ["ketchup_red_zone"]
 
     def display(self, force_clear: bool = False) -> None:
         dm = self.display_manager
@@ -169,9 +169,9 @@ class HeinzRedZonePlugin(BasePlugin):
             font_path = Path("assets/fonts") / font_name
             if font_path.exists():
                 return ImageFont.truetype(str(font_path), size)
-            self.logger.warning("Heinz red zone: font %s not found, using default", font_name)
+            self.logger.warning("Ketchup red zone: font %s not found, using default", font_name)
         except Exception as e:
-            self.logger.warning("Heinz red zone: could not load font %s at %d: %s", font_name, size, e)
+            self.logger.warning("Ketchup red zone: could not load font %s at %d: %s", font_name, size, e)
         return ImageFont.load_default()
 
     def on_config_change(self, new_config: Dict[str, Any]) -> None:
@@ -204,7 +204,7 @@ class HeinzRedZonePlugin(BasePlugin):
             return
         if self._effects.send_config(self._device_payload()):
             self._device_config_synced = True
-            self.logger.info("Heinz red zone: device settings applied")
+            self.logger.info("Ketchup red zone: device settings applied")
         else:
             self._next_config_push = now_mono + CONFIG_RETRY_SECONDS
 
@@ -218,7 +218,7 @@ class HeinzRedZonePlugin(BasePlugin):
             except Exception as e:
                 self._backoff = min(self.max_backoff, max(MIN_BACKOFF_START_SECONDS, self._backoff * 2))
                 delay = self._backoff
-                self.logger.warning("Heinz red zone: poll failed, retrying in %ds: %s", delay, e)
+                self.logger.warning("Ketchup red zone: poll failed, retrying in %ds: %s", delay, e)
             self._stop.wait(delay)
 
     def _tick(self) -> float:
@@ -249,7 +249,7 @@ class HeinzRedZonePlugin(BasePlugin):
         if live:
             self._live_event_id = live.event_id
             self._kickoff = live.kickoff
-            self.logger.info("Heinz red zone: Steelers game is live, polling every %ss", self.live_poll_seconds)
+            self.logger.info("Ketchup red zone: Steelers game is live, polling every %ss", self.live_poll_seconds)
             return
 
         upcoming = min(games, key=lambda g: g.kickoff or datetime.max.replace(tzinfo=timezone.utc), default=None)
@@ -277,7 +277,7 @@ class HeinzRedZonePlugin(BasePlugin):
 
         if snap is None:
             # The game dropped off the scoreboard. Stop tracking it and re-check the schedule soon.
-            self.logger.warning("Heinz red zone: live game %s not on scoreboard, stopping", self._live_event_id)
+            self.logger.warning("Ketchup red zone: live game %s not on scoreboard, stopping", self._live_event_id)
             if self._tracker.in_red_zone:
                 self._effects.on_event("redzone_exit")
                 self._tracker.in_red_zone = False
@@ -287,7 +287,7 @@ class HeinzRedZonePlugin(BasePlugin):
             return
 
         for event_name in self._tracker.update(snap):
-            self.logger.info("Heinz red zone: %s", event_name)
+            self.logger.info("Ketchup red zone: %s", event_name)
             self._effects.on_event(event_name)
 
         if snap.state == FINAL_STATE:

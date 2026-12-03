@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "title": "Heinz Red Zone Configuration",
+  "title": "Ketchup Red Zone Configuration",
   "properties": {
     "enabled": {
       "type": "boolean",
@@ -60,7 +60,7 @@
     },
     "device_host": {
       "type": "string",
-      "description": "Hostname or IP of the Heinz bottle ESP32. Leave empty to keep the plugin idle.",
+      "description": "Hostname or IP of the Ketchup bottle ESP32. Leave empty to keep the plugin idle.",
       "default": ""
     },
     "device_port": {

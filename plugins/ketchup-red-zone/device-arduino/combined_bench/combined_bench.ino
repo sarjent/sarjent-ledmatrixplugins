@@ -32,7 +32,7 @@
 #include <ArduinoOTA.h>
 #endif
 
-const char* MDNS_HOSTNAME = "heinz-device";
+const char* MDNS_HOSTNAME = "ketchup-device";
 
 // LED strip
 const int LED_PIN = 23;            // D23, WS2812B data

@@ -1,18 +1,18 @@
-# Heinz device firmware (Arduino)
+# Ketchup device firmware (Arduino)
 
-Runs the Heinz bottle's LED strip and servo on one ESP32. The Pi's plugin sends HTTP commands. The device owns the pattern, the servo timing, the travel limits, and the return to upright.
+Runs the Ketchup bottle's LED strip and servo on one ESP32. The Pi's plugin sends HTTP commands. The device owns the pattern, the servo timing, the travel limits, and the return to upright.
 
 ## Setup
 
 1. Install the ESP32 board package in the Arduino IDE.
 2. Install these libraries from the Library Manager: **Adafruit NeoPixel**, **ESP32Servo**, **ArduinoJson** (v7).
-3. Copy `heinz_device/wifi_secrets.h.example` to `heinz_device/wifi_secrets.h` and fill in your WiFi details.
-4. Open `heinz_device/heinz_device.ino` and upload to the ESP32.
+3. Copy `ketchup_device/wifi_secrets.h.example` to `ketchup_device/wifi_secrets.h` and fill in your WiFi details.
+4. Open `ketchup_device/ketchup_device.ino` and upload to the ESP32.
 5. Open the serial monitor at 115200 to see the device's IP address.
 
 ## Updating over WiFi
 
-After the first USB flash, the device accepts updates over WiFi. In the Arduino IDE, choose **Tools > Port** and select the network port named `heinz-device`. The upload asks for the `OTA_PASSWORD` from `wifi_secrets.h`.
+After the first USB flash, the device accepts updates over WiFi. In the Arduino IDE, choose **Tools > Port** and select the network port named `ketchup-device`. The upload asks for the `OTA_PASSWORD` from `wifi_secrets.h`.
 
 - Add `#define OTA_PASSWORD "..."` to `wifi_secrets.h`. The sketch won't build without it.
 - If an update is interrupted by a power loss, the device may not start until a successful update. Keep a USB cable handy.
