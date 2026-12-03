@@ -26,6 +26,7 @@ from PIL import Image, ImageDraw
 
 from src.plugin_system.base_plugin import BasePlugin
 
+import glyphs
 from effects import Effects
 from redzone import (
     FINAL_STATE,
@@ -207,6 +208,48 @@ class KetchupRedZonePlugin(BasePlugin):
         return best
 
     def _draw_banner(self, img: Image.Image, width: int, height: int) -> None:
+        """Pixel-art letters at the largest whole-number size that fits; drawn letters on panels too small for them."""
+        if not self._draw_pixel_banner(img, width, height):
+            self._draw_block_banner(img, width, height)
+
+    @staticmethod
+    def _pixel_line_width(text: str) -> int:
+        widths = [glyphs.SPACE_W if ch == " " else glyphs.GLYPH_W for ch in text]
+        return sum(widths) + glyphs.LETTER_GAP * (len(text) - 1)
+
+    def _draw_pixel_banner(self, img: Image.Image, width: int, height: int) -> bool:
+        margin = 2
+        best = None
+        for lines in (["RED ZONE"], ["RED", "ZONE"]):
+            line_gap = glyphs.LETTER_GAP if len(lines) > 1 else 0
+            base_w = max(self._pixel_line_width(t) for t in lines)
+            base_h = glyphs.GLYPH_H * len(lines) + line_gap * (len(lines) - 1)
+            k = min((width - 2 * margin) // base_w, (height - 2 * margin) // base_h)
+            if k >= 1 and (best is None or k > best[0]):
+                best = (k, lines, line_gap)
+        if best is None:
+            return False
+        k, lines, line_gap = best
+        draw = ImageDraw.Draw(img)
+        block_h = (glyphs.GLYPH_H * len(lines) + line_gap * (len(lines) - 1)) * k
+        y = (height - block_h) // 2
+        for text in lines:
+            x = (width - self._pixel_line_width(text) * k) // 2
+            for i, ch in enumerate(text):
+                if ch != " ":
+                    for r, row in enumerate(glyphs.GLYPHS[ch]):
+                        for c, cell in enumerate(row):
+                            if cell == "#":
+                                px, py = x + c * k, y + r * k
+                                draw.rectangle([px, py, px + k - 1, py + k - 1], fill=self._banner_color)
+                x += (glyphs.SPACE_W if ch == " " else glyphs.GLYPH_W) * k
+                if i < len(text) - 1:
+                    x += glyphs.LETTER_GAP * k
+            y += (glyphs.GLYPH_H + line_gap) * k
+        return True
+
+    def _draw_block_banner(self, img: Image.Image, width: int, height: int) -> None:
+        """Fallback for panels too small for the pixel-art letters."""
         layout = self._banner_layout(width, height)
         if layout is None:
             return
