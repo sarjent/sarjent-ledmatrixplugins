@@ -38,6 +38,39 @@
       "minimum": 30,
       "maximum": 600
     },
+    "simulate_game": {
+      "type": "boolean",
+      "default": false,
+      "description": "Test only. Runs a scripted Steelers game instead of using ESPN: kickoff, red zone entries and exits, then the final whistle. Drives the real bottle, lights and banner. Runs once per service restart. Needs device_host. Turn off after testing."
+    },
+    "simulate_game_start_delay_seconds": {
+      "type": "number",
+      "default": 30,
+      "minimum": 0,
+      "maximum": 600,
+      "description": "Simulated game: seconds after the service starts before kickoff, so you can get in position"
+    },
+    "simulate_game_cycles": {
+      "type": "integer",
+      "default": 3,
+      "minimum": 1,
+      "maximum": 10,
+      "description": "Simulated game: number of red zone entries"
+    },
+    "simulate_game_red_zone_seconds": {
+      "type": "number",
+      "default": 45,
+      "minimum": 10,
+      "maximum": 300,
+      "description": "Simulated game: seconds each red zone lasts"
+    },
+    "simulate_game_between_seconds": {
+      "type": "number",
+      "default": 45,
+      "minimum": 10,
+      "maximum": 300,
+      "description": "Simulated game: seconds between red zone visits"
+    },
     "banner_blink": {
       "type": "boolean",
       "description": "Flash the RED ZONE banner slowly. Off keeps it lit for the whole red zone.",

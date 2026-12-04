@@ -360,5 +360,34 @@ check("wake: 16 min before kickoff -> 60 s (reaches -15 on time)", p11._schedule
 p11._kickoff = now + timedelta(minutes=45)
 check("wake: 45 min before kickoff -> 300 s", p11._schedule_wait(now) == 300)
 
+# 16. Simulated game: scripted kickoff, three red zone visits, final whistle, through the real path
+class FakeBottle:
+    def __init__(self):
+        self.log = []
+    def on_event(self, ev):
+        self.log.append(ev)
+    def set_ambient(self, on):
+        self.log.append("ambient_on" if on else "ambient_off")
+        return True
+    def send_config(self, payload):
+        return True
+
+ps = make({"simulate_game": True})
+ps._effects = FakeBottle()
+tl = ps._sim_timeline()
+check("sim timeline: kickoff, 3 entries, 3 exits, final", [s[3].split(" ")[0] for s in tl] ==
+      ["kickoff", "red", "red", "red", "red", "red", "red", "final"])
+check("sim timeline: kickoff after the 30 s start delay", tl[0][0] == 30)
+check("sim timeline: times always increase", all(tl[i][0] < tl[i + 1][0] for i in range(len(tl) - 1)))
+for _, state, in_rz, _ in tl:
+    ps._sim_step(state, in_rz)
+check("sim game: bottle gets ambient, 3 pours with resets, then game end",
+      ps._effects.log == ["ambient_on",
+                          "redzone_enter", "redzone_exit",
+                          "redzone_enter", "redzone_exit",
+                          "redzone_enter", "redzone_exit",
+                          "game_end", "ambient_off"])
+check("sim game: banner off after the final whistle", ps.has_live_content() is False)
+
 print("\nFAILURES:", failures)
 sys.exit(1 if failures else 0)

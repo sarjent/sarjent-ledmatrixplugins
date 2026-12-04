@@ -32,6 +32,8 @@ from redzone import (
     FINAL_STATE,
     LIVE_STATE,
     PRE_STATE,
+    STEELERS_TEAM_ID,
+    GameSnapshot,
     RedZoneTracker,
     fetch_scoreboard,
     parse_event,
@@ -118,6 +120,12 @@ class KetchupRedZonePlugin(BasePlugin):
             return
         if not config.get("device_host"):
             self.logger.warning("Ketchup red zone: device_host is not set, plugin will stay idle")
+            return
+        if config.get("simulate_game", False):
+            # Scripted game instead of ESPN. Everything else (tracker, bottle, lights, banner) is the real path.
+            self._thread = threading.Thread(target=self._run_simulated_game, name="ketchup-red-zone-sim", daemon=True)
+            self._thread.start()
+            self.logger.info("Ketchup red zone: SIMULATED game starting, device at %s", config.get("device_host"))
             return
         self._thread = threading.Thread(target=self._run, name="ketchup-red-zone", daemon=True)
         self._thread.start()
@@ -462,6 +470,46 @@ class KetchupRedZonePlugin(BasePlugin):
             # Wake exactly at kickoff minus 15 minutes, so the ambient lights come on on time.
             return min(300, (until_kickoff - KICKOFF_FAST_POLL_WINDOW).total_seconds())
         return min(base, (until_kickoff - KICKOFF_MEDIUM_POLL_WINDOW).total_seconds())
+
+    # ── Simulated game ───────────────────────────────────────────────────────
+    def _sim_timeline(self) -> List[tuple]:
+        """(seconds from start, game state, Steelers in red zone, label) for the scripted game."""
+        cycles = max(1, int(self.config.get("simulate_game_cycles", 3)))
+        rz = max(10.0, float(self.config.get("simulate_game_red_zone_seconds", 45)))
+        between = max(10.0, float(self.config.get("simulate_game_between_seconds", 45)))
+        kickoff = max(0.0, float(self.config.get("simulate_game_start_delay_seconds", 30)))  # time to get in position
+        steps = [(kickoff, LIVE_STATE, False, "kickoff")]
+        at = kickoff + between
+        for i in range(cycles):
+            steps.append((at, LIVE_STATE, True, f"red zone entry {i + 1} of {cycles}"))
+            steps.append((at + rz, LIVE_STATE, False, f"red zone exit {i + 1} of {cycles}"))
+            at += rz + between
+        steps.append((at, FINAL_STATE, False, "final whistle"))
+        return steps
+
+    def _sim_step(self, state: str, in_red_zone: bool) -> List[str]:
+        """Feed one scripted snapshot through the same handling as a real game."""
+        snap = GameSnapshot(event_id="simulated", state=state, kickoff=None,
+                            possession_team_id=STEELERS_TEAM_ID if in_red_zone else None,
+                            is_red_zone=in_red_zone)
+        self._live_event_id = "simulated" if state == LIVE_STATE else None
+        self._kickoff = None
+        events = self._tracker.update(snap)
+        for event_name in events:
+            self.logger.info("Ketchup red zone: %s (simulated)", event_name)
+            self._effects.on_event(event_name)
+        self._sync_ambient(datetime.now(timezone.utc))
+        return events
+
+    def _run_simulated_game(self) -> None:
+        self._push_device_config(time.monotonic())
+        start = time.monotonic()
+        for at, state, in_red_zone, label in self._sim_timeline():
+            if self._stop.wait(max(0.0, start + at - time.monotonic())):
+                return
+            self.logger.info("Ketchup red zone: simulated %s", label)
+            self._sim_step(state, in_red_zone)
+        self.logger.info("Ketchup red zone: simulated game finished. Restart the service to run it again.")
 
     def _poll_live(self, now: datetime) -> None:
         snap = None
