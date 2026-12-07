@@ -51,6 +51,8 @@ struct Settings {
   float whiteBrightness = 0.15f;
   bool idleDim = false;            // false = lights off between events
   float idleBrightness = 0.16f;    // ambient and idle dim level (about 40 of 255)
+  int boostStart = 90, boostEnd = 100;  // pixels that get extra brightness in every mode
+  float boostBrightness = 0.05f;   // added to the normal level for the boost pixels
   bool servoEnabled = false;       // keep false until calibrated
   float uprightDeg = 0, pourDeg = 90;
   float servoMinDeg = -9, servoMaxDeg = 180;  // -9 deg = 505 us, the lowest position above the 500 us servo limit
@@ -120,6 +122,9 @@ void settingsToJson(JsonDocument& d) {
   d["white_brightness"] = cfg.whiteBrightness;
   d["idle_lights"] = cfg.idleDim ? "dim" : "off";
   d["idle_brightness"] = cfg.idleBrightness;
+  d["boost_pixels_start"] = cfg.boostStart;
+  d["boost_pixels_end"] = cfg.boostEnd;
+  d["boost_brightness"] = cfg.boostBrightness;
   d["servo_enabled"] = cfg.servoEnabled;
   d["servo_upright_deg"] = cfg.uprightDeg;
   d["servo_pour_deg"] = cfg.pourDeg;
@@ -142,6 +147,9 @@ void applyJson(JsonObjectConst o) {
   if (o["white_brightness"].is<float>()) cfg.whiteBrightness = constrain(o["white_brightness"].as<float>(), 0.0f, 1.0f);
   if (o["idle_lights"].is<const char*>()) cfg.idleDim = strcmp(o["idle_lights"], "dim") == 0;
   if (o["idle_brightness"].is<float>()) cfg.idleBrightness = constrain(o["idle_brightness"].as<float>(), 0.0f, 1.0f);
+  if (o["boost_pixels_start"].is<int>()) cfg.boostStart = o["boost_pixels_start"].as<int>();
+  if (o["boost_pixels_end"].is<int>()) cfg.boostEnd = o["boost_pixels_end"].as<int>();
+  if (o["boost_brightness"].is<float>()) cfg.boostBrightness = constrain(o["boost_brightness"].as<float>(), 0.0f, 1.0f);
   if (o["servo_enabled"].is<bool>()) cfg.servoEnabled = o["servo_enabled"].as<bool>();
   if (o["servo_upright_deg"].is<float>()) cfg.uprightDeg = o["servo_upright_deg"].as<float>();
   if (o["servo_pour_deg"].is<float>()) cfg.pourDeg = o["servo_pour_deg"].as<float>();
@@ -157,6 +165,8 @@ void applyJson(JsonObjectConst o) {
   cfg.whiteEnd = constrain(cfg.whiteEnd, 0, cfg.ledCount - 1);
   cfg.redStart = constrain(cfg.redStart, 0, cfg.ledCount - 1);
   cfg.whiteStart = constrain(cfg.whiteStart, 0, cfg.ledCount - 1);
+  cfg.boostStart = constrain(cfg.boostStart, 0, cfg.ledCount - 1);
+  cfg.boostEnd = constrain(cfg.boostEnd, 0, cfg.ledCount - 1);
   cfg.uprightDeg = clampAngle(cfg.uprightDeg);
   cfg.pourDeg = clampAngle(cfg.pourDeg);
 }
@@ -224,20 +234,26 @@ bool stepServo(unsigned long nowMs, float degPerSec, float moveSec) {
 }
 
 // ── Lights ───────────────────────────────────────────────────────────────────
+// Brightness (0-1) to a 0-255 level, plus the boost for pixels in the boost range.
+uint8_t levelFor(int i, float brightness) {
+  if (i >= cfg.boostStart && i <= cfg.boostEnd) brightness += cfg.boostBrightness;
+  return (uint8_t)(255 * constrain(brightness, 0.0f, 1.0f));
+}
+
 void renderLights() {
   strip.clear();
   bool pourLights = (state == MOVING || state == HOLDING || state == RESTING_LIT || state == LED_TEST ||
                      (state == RETURNING && !resetRequested)) && (showLights || state == LED_TEST);
 
   if (pourLights) {
-    uint8_t red = (uint8_t)(255 * cfg.maxBrightness);
-    uint8_t white = (uint8_t)(255 * cfg.whiteBrightness);
-    for (int i = cfg.redStart; i <= cfg.redEnd; i++) strip.setPixelColor(i, strip.Color(red, 0, 0));
-    for (int i = cfg.whiteStart; i <= cfg.whiteEnd; i++) strip.setPixelColor(i, strip.Color(white, white, white));
+    for (int i = cfg.redStart; i <= cfg.redEnd; i++) strip.setPixelColor(i, strip.Color(levelFor(i, cfg.maxBrightness), 0, 0));
+    for (int i = cfg.whiteStart; i <= cfg.whiteEnd; i++) {
+      uint8_t w = levelFor(i, cfg.whiteBrightness);
+      strip.setPixelColor(i, strip.Color(w, w, w));
+    }
   } else if (ambientOn() || cfg.idleDim) {
     // Ambient and idle dim share one look: dim red at idleBrightness.
-    uint8_t dim = (uint8_t)(255 * cfg.idleBrightness);
-    for (int i = cfg.redStart; i <= cfg.redEnd; i++) strip.setPixelColor(i, strip.Color(dim, 0, 0));
+    for (int i = cfg.redStart; i <= cfg.redEnd; i++) strip.setPixelColor(i, strip.Color(levelFor(i, cfg.idleBrightness), 0, 0));
   }
   strip.show();
 }

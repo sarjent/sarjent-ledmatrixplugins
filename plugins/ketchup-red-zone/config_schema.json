@@ -203,6 +203,25 @@
       "minimum": 0,
       "maximum": 1
     },
+    "boost_pixels_start": {
+      "type": "integer",
+      "description": "First pixel (0-based) that gets extra brightness in every mode",
+      "default": 90,
+      "minimum": 0
+    },
+    "boost_pixels_end": {
+      "type": "integer",
+      "description": "Last pixel (inclusive) that gets extra brightness in every mode",
+      "default": 100,
+      "minimum": 0
+    },
+    "boost_brightness": {
+      "type": "number",
+      "description": "Brightness added to the boost pixels, 0 to 1. 0.05 = 5 points brighter (16% ambient becomes 21%, 25% pour becomes 30%).",
+      "default": 0.05,
+      "minimum": 0,
+      "maximum": 1
+    },
     "servo_enabled": {
       "type": "boolean",
       "description": "Allow the device to move the servo. Keep false until the linkage and endpoints are calibrated.",

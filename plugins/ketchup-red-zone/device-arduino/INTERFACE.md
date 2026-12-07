@@ -1,6 +1,6 @@
 # Ketchup Device Interface
 
-**Version:** 0.10.5 (2026-12-03)
+**Version:** 0.11.0 (2026-12-04)
 
 This file is the shared contract between the hardware side and the plugin side. Both sides build against this version. If you change anything in this file, bump the version and say which side needs to update.
 
@@ -72,6 +72,9 @@ These names are the contract. The plugin sends only the keys listed here (`DEVIC
 | `white_brightness` | float | 0.15 | 0–1 | White brightness during a pour |
 | `idle_lights` | string | `"off"` | `"off"` or `"dim"` | Lights between events |
 | `idle_brightness` | float | 0.16 | 0–1 | Dim red level for ambient and for `idle_lights` `"dim"` (about 40 of 255) |
+| `boost_pixels_start` | int | 90 | 0..led_count-1 | First pixel that gets extra brightness in every mode |
+| `boost_pixels_end` | int | 100 | 0..led_count-1 | Last pixel (inclusive) that gets extra brightness |
+| `boost_brightness` | float | 0.05 | 0–1 | Added to the normal level for boost pixels (pour, white, ambient, idle dim). Capped at 1. |
 | `servo_enabled` | bool | false | — | Allow servo motion. Keep false until calibrated. |
 | `servo_upright_deg` | float | 0 | 0–180 | Servo angle, bottle upright |
 | `servo_pour_deg` | float | 90 | 0–180 | Servo angle that gives 120° bottle travel. Calibrate. |
