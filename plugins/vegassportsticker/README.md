@@ -6,6 +6,11 @@ A LEDMatrix plugin that displays scrolling odds, betting lines, and live scores 
 
 ## Changelog
 
+### 1.6.3 (2026-12-07)
+- **Fix:** Font changes in the web UI's Display Customization table now take effect when saved. Fonts were loaded only at startup, so a new choice did nothing until the display service restarted.
+- **Fix:** Any font installed in `assets/fonts` can be chosen for team names, odds and date/time (previously a fixed list of 21). Bitmap (`.bdf`) fonts draw at their built-in size when the requested size isn't available, instead of quietly falling back to the default font.
+- **Fix:** The schema's default date/time font size is now 7, matching what the plugin uses.
+
 ### 1.6.1 (2026-07-29)
 - **Fix:** Live games were disappearing as the evening progressed. Completed games (earliest start times) were filling all `max_games_per_league` slots and crowding out live games that started later. Live games are now protected from the per-league cap and always sorted to the front of each league's slot.
 

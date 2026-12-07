@@ -616,30 +616,9 @@
             "font": {
               "type": "string",
               "title": "Font Family",
-              "description": "Select the font to use",
-              "enum": [
-                "MatrixLight6.bdf",
-                "MatrixLight6X.bdf",
-                "MatrixChunky8.bdf",
-                "MatrixLight8X.bdf",
-                "tom-thumb.bdf",
-                "4x6.bdf",
-                "4x6-font.ttf",
-                "5x7.bdf",
-                "5x8.bdf",
-                "5by7.regular.ttf",
-                "6x9.bdf",
-                "6x10.bdf",
-                "6x12.bdf",
-                "6x13.bdf",
-                "6x13B.bdf",
-                "7x13.bdf",
-                "7x13B.bdf",
-                "7x14.bdf",
-                "8x13.bdf",
-                "8x13B.bdf",
-                "PressStart2P-Regular.ttf"
-              ],
+              "description": "Any font file in assets/fonts (.bdf, .ttf or .otf). Bitmap (.bdf) fonts draw at their built-in size.",
+              "x-widget": "font-selector",
+              "pattern": "^[A-Za-z0-9._ -]+\\.(bdf|ttf|otf)$",
               "default": "MatrixLight6.bdf"
             },
             "font_size": {
@@ -662,30 +641,9 @@
             "font": {
               "type": "string",
               "title": "Font Family",
-              "description": "Select the font to use",
-              "enum": [
-                "MatrixLight6.bdf",
-                "MatrixLight6X.bdf",
-                "MatrixChunky8.bdf",
-                "MatrixLight8X.bdf",
-                "tom-thumb.bdf",
-                "4x6.bdf",
-                "4x6-font.ttf",
-                "5x7.bdf",
-                "5x8.bdf",
-                "5by7.regular.ttf",
-                "6x9.bdf",
-                "6x10.bdf",
-                "6x12.bdf",
-                "6x13.bdf",
-                "6x13B.bdf",
-                "7x13.bdf",
-                "7x13B.bdf",
-                "7x14.bdf",
-                "8x13.bdf",
-                "8x13B.bdf",
-                "PressStart2P-Regular.ttf"
-              ],
+              "description": "Any font file in assets/fonts (.bdf, .ttf or .otf). Bitmap (.bdf) fonts draw at their built-in size.",
+              "x-widget": "font-selector",
+              "pattern": "^[A-Za-z0-9._ -]+\\.(bdf|ttf|otf)$",
               "default": "5x7.bdf"
             },
             "font_size": {
@@ -708,30 +666,9 @@
             "font": {
               "type": "string",
               "title": "Font Family",
-              "description": "Select the font to use",
-              "enum": [
-                "MatrixLight6.bdf",
-                "MatrixLight6X.bdf",
-                "MatrixChunky8.bdf",
-                "MatrixLight8X.bdf",
-                "tom-thumb.bdf",
-                "4x6.bdf",
-                "4x6-font.ttf",
-                "5x7.bdf",
-                "5x8.bdf",
-                "5by7.regular.ttf",
-                "6x9.bdf",
-                "6x10.bdf",
-                "6x12.bdf",
-                "6x13.bdf",
-                "6x13B.bdf",
-                "7x13.bdf",
-                "7x13B.bdf",
-                "7x14.bdf",
-                "8x13.bdf",
-                "8x13B.bdf",
-                "PressStart2P-Regular.ttf"
-              ],
+              "description": "Any font file in assets/fonts (.bdf, .ttf or .otf). Bitmap (.bdf) fonts draw at their built-in size.",
+              "x-widget": "font-selector",
+              "pattern": "^[A-Za-z0-9._ -]+\\.(bdf|ttf|otf)$",
               "default": "5x7.bdf"
             },
             "font_size": {
@@ -740,7 +677,7 @@
               "description": "Font size in pixels. MatrixLight6/tom-thumb work best at 6, 5x7 at 7, MatrixChunky8 at 8.",
               "minimum": 4,
               "maximum": 16,
-              "default": 6
+              "default": 7
             }
           },
           "x-propertyOrder": ["font", "font_size"],

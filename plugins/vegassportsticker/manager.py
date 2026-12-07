@@ -573,41 +573,72 @@ class VegasSportsTickerPlugin(BasePlugin, BaseOddsManager):
         Returns:
             PIL ImageFont object
         """
-        font_name = element_config.get('font', default_font_name)
-        font_size = int(element_config.get('font_size', default_size))
+        element_config = element_config if isinstance(element_config, dict) else {}
+        # The web UI's font picker stores just the file name; tolerate a path too.
+        font_name = os.path.basename(str(element_config.get('font') or default_font_name))
+        try:
+            font_size = int(element_config.get('font_size') or default_size)
+        except (TypeError, ValueError):
+            font_size = default_size
+
+        font = self._open_font_file(font_name, font_size)
+        if font is not None:
+            return font
+
+        self.logger.warning(f"Could not load font {font_name}, using {default_font_name}")
+        font = self._open_font_file(default_font_name, default_size)
+        if font is not None:
+            return font
+
+        self.logger.warning("Default font not found, using PIL default")
+        return ImageFont.load_default()
+
+    @staticmethod
+    def _bdf_native_size(font_path: str) -> Optional[int]:
+        """The pixel height a BDF file is drawn at, read from its header."""
+        size_line = None
+        try:
+            with open(font_path, 'r', encoding='ascii', errors='ignore') as f:
+                for line in f:
+                    if line.startswith('PIXEL_SIZE'):
+                        return int(float(line.split()[1]))
+                    if line.startswith('SIZE') and size_line is None:
+                        size_line = int(float(line.split()[1]))
+                    elif line.startswith('STARTCHAR'):
+                        break
+        except (OSError, ValueError, IndexError):
+            return None
+        return size_line
+
+    def _open_font_file(self, font_name: str, font_size: int):
+        """Open a font from assets/fonts, or return None if it can't be loaded.
+
+        TrueType/OpenType fonts scale to any size. A BDF bitmap font has a
+        single built-in size and FreeType refuses any other, so when the
+        requested size fails the font is opened at its native size instead.
+        """
         font_path = os.path.join('assets', 'fonts', font_name)
-        
+        if not os.path.exists(font_path):
+            self.logger.warning(f"Font file not found: {font_path}")
+            return None
+
+        lower = font_name.lower()
         try:
-            if os.path.exists(font_path):
-                if font_path.lower().endswith('.ttf'):
-                    font = ImageFont.truetype(font_path, font_size)
-                    self.logger.debug(f"Loaded font: {font_name} at size {font_size}")
-                    return font
-                elif font_path.lower().endswith('.bdf'):
-                    try:
-                        font = ImageFont.truetype(font_path, font_size)
-                        self.logger.debug(f"Loaded BDF font: {font_name} at size {font_size}")
-                        return font
-                    except Exception:
-                        self.logger.warning(f"Could not load BDF font {font_name} with PIL, using default")
-                else:
-                    self.logger.warning(f"Unknown font file type: {font_name}, using default")
-            else:
-                self.logger.warning(f"Font file not found: {font_path}, using default")
+            if lower.endswith(('.ttf', '.otf')):
+                return ImageFont.truetype(font_path, font_size)
+            if lower.endswith('.bdf'):
+                try:
+                    return ImageFont.truetype(font_path, font_size)
+                except Exception:
+                    native = self._bdf_native_size(font_path)
+                    if not native or native == font_size:
+                        raise
+                    self.logger.debug(f"BDF font {font_name} drawn at its native {native}px, not {font_size}px")
+                    return ImageFont.truetype(font_path, native)
+            self.logger.warning(f"Unknown font file type: {font_name}")
         except Exception as e:
-            self.logger.error(f"Error loading font {font_name}: {e}, using default")
-        
-        # Fall back to default font
-        default_font_path = os.path.join('assets', 'fonts', default_font_name)
-        try:
-            if os.path.exists(default_font_path):
-                return ImageFont.truetype(default_font_path, font_size)
-            else:
-                self.logger.warning("Default font not found, using PIL default")
-                return ImageFont.load_default()
-        except Exception as e:
-            self.logger.error(f"Error loading default font: {e}")
-            return ImageFont.load_default()
+            self.logger.error(f"Error loading font {font_name}: {e}")
+        return None
 
     def _load_fonts(self) -> Dict[str, ImageFont.FreeTypeFont]:
         """Load fonts for the ticker display from config or use defaults."""
@@ -2796,6 +2827,17 @@ class VegasSportsTickerPlugin(BasePlugin, BaseOddsManager):
         if new_show_logos != self.show_channel_logos:
             self.show_channel_logos = new_show_logos
             self.logger.info(f"Show channel logos updated to: {self.show_channel_logos}")
+
+        # Fonts are loaded once at startup, so a change made in the web UI's
+        # Display Customization table needs a reload and a redraw to show up.
+        if new_config.get('customization') != old_config.get('customization'):
+            self.fonts = self._load_fonts()
+            self.logger.info("Display customization changed: fonts reloaded")
+            if self.games_data:
+                try:
+                    self._create_ticker_image()
+                except Exception as e:
+                    self.logger.warning(f"Could not redraw ticker after font change: {e}")
 
     def update(self):
         """Update Vegas Sports Ticker data."""
