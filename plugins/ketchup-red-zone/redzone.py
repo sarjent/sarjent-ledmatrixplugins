@@ -59,7 +59,10 @@ def parse_event(event: Dict[str, Any]) -> Optional[GameSnapshot]:
 
 
 def fetch_scoreboard(params: Optional[Dict[str, str]] = None) -> List[Dict[str, Any]]:
-    """Fetch the NFL scoreboard. `params` may include a `dates` range like YYYYMMDD-YYYYMMDD."""
+    """Fetch the NFL scoreboard. `params` may include a single `dates` day like YYYYMMDD.
+
+    ESPN rejects a YYYYMMDD-YYYYMMDD range with HTTP 400, so ask one day at a time.
+    """
     url = SCOREBOARD_URL
     if params:
         url += "?" + "&".join(f"{k}={v}" for k, v in params.items())

@@ -46,6 +46,7 @@ MIN_BACKOFF_START_SECONDS = 10.0
 KICKOFF_FAST_POLL_WINDOW = timedelta(minutes=15)
 KICKOFF_MEDIUM_POLL_WINDOW = timedelta(hours=2)
 AMBIENT_LEAD = timedelta(minutes=15)  # lights come on this long before kickoff
+SCHEDULE_DAYS_AHEAD = 7  # schedule check looks from yesterday through this many days ahead
 CONFIG_RETRY_SECONDS = 60
 RED_ZONE_TEXT = "RED ZONE"
 
@@ -440,10 +441,34 @@ class KetchupRedZonePlugin(BasePlugin):
         if self._effects.set_ambient(wanted):
             self._ambient_on_sent = wanted
 
+    def _fetch_schedule_events(self, now: datetime) -> List[Dict[str, Any]]:
+        """Scoreboard events from yesterday through 7 days ahead, one request per day.
+
+        ESPN stopped accepting a YYYYMMDD-YYYYMMDD range (HTTP 400, "Failed to get
+        events endpoint") but still answers a single date. Yesterday is included
+        because ESPN dates are US Eastern and `now` is UTC, so a night game that is
+        still running after midnight UTC belongs to the previous date.
+        """
+        events: Dict[str, Dict[str, Any]] = {}
+        failures = 0
+        last_error: Optional[Exception] = None
+        for offset in range(-1, SCHEDULE_DAYS_AHEAD + 1):
+            day = (now + timedelta(days=offset)).strftime("%Y%m%d")
+            try:
+                for event in fetch_scoreboard({"dates": day}):
+                    events.setdefault(str(event.get("id")), event)
+            except Exception as e:  # one bad day shouldn't hide the rest of the week
+                failures += 1
+                last_error = e
+        if failures and not events:
+            raise last_error
+        if failures:
+            self.logger.warning("Ketchup red zone: %d of %d schedule days failed to load: %s",
+                                failures, SCHEDULE_DAYS_AHEAD + 2, last_error)
+        return list(events.values())
+
     def _check_schedule(self, now: datetime) -> None:
-        start = now.strftime("%Y%m%d")
-        end = (now + timedelta(days=7)).strftime("%Y%m%d")
-        events = fetch_scoreboard({"dates": f"{start}-{end}"})
+        events = self._fetch_schedule_events(now)
 
         games = []
         for event in events:

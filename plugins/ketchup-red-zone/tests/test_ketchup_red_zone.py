@@ -142,7 +142,9 @@ def fake_fetch(params=None):
 manager.fetch_scoreboard = fake_fetch
 p3 = make()
 p3._check_schedule(now)
-check("schedule check made one dated call", len(calls) == 1 and "dates" in calls[0])
+check("schedule check asks one day at a time, yesterday through 7 days ahead",
+      len(calls) == 9 and all(len(c.get("dates", "")) == 8 for c in calls))
+check("schedule check never sends a date range", not any("-" in c["dates"] for c in calls))
 check("pre game sets kickoff, no live id", p3._live_event_id is None and p3._kickoff is not None)
 
 # 7. Live game: schedule finds it, live poll tracks edges, final stops polling
